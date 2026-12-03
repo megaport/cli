@@ -6,7 +6,7 @@ toolchain go1.26.11
 
 require (
 	github.com/andybalholm/brotli v1.3.0
-	github.com/charmbracelet/glamour v1.0.0
+	github.com/charmbracelet/glamour v1.0.1
 	github.com/fatih/color v1.19.0
 	github.com/jedib0t/go-pretty/v6 v6.9.3
 	github.com/jmespath/go-jmespath v0.4.0
