@@ -9,7 +9,7 @@ Get details for a single DCI from the Megaport API.
 This command shows the DCI, its term and price, and the UIDs of its Ports and VXC. You need to provide the UID of the DCI as an argument.
 
 ### Important Notes
-  - The table leaves out some fields. Use --output json to see all fields
+  - The table and XML output leave out some fields. Use --output json or --output csv to see all fields
 
 ### Example Usage
 

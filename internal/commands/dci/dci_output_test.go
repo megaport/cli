@@ -152,6 +152,23 @@ func TestPrintDCI_JSON(t *testing.T) {
 	assert.Equal(t, "PO-1234", got[0]["service_level_reference"])
 }
 
+// XML leaves out the fields marked header:"-", as the table does, and CSV
+// keeps them, as JSON does. The note of `dci get` depends on this.
+func TestPrintDCI_HiddenFieldsByFormat(t *testing.T) {
+	hidden := []string{"a_end_location_id", "b_end_location_id", "auto_renew", "active", "service_level_reference"}
+
+	xmlOut := output.CaptureOutput(func() {
+		assert.NoError(t, printDCI(testDCI(), nil, "xml", true))
+	})
+	csvOut := output.CaptureOutput(func() {
+		assert.NoError(t, printDCI(testDCI(), nil, "csv", true))
+	})
+	for _, field := range hidden {
+		assert.NotContains(t, xmlOut, "<"+field+">", "XML must leave out %s", field)
+		assert.Contains(t, csvOut, field, "CSV must keep %s", field)
+	}
+}
+
 // Without the billable, JSON shows null for the term, the auto-renew setting,
 // the monthly rate, and the currency. The table and CSV leave them blank.
 func TestPrintDCI_WithoutBillable(t *testing.T) {

@@ -30,7 +30,7 @@ func printDCIList(dcis []*megaport.SolutionSummary, format string, noColor bool)
 		outputs = append(outputs, dciListOutput{
 			UID:                   d.UID,
 			Name:                  d.Name,
-			Term:                  termOrNil(d.ContractTermMonths),
+			Term:                  nilIfZero(d.ContractTermMonths),
 			Active:                d.Active,
 			Locked:                d.Locked,
 			ServiceLevelReference: d.ServiceLevelReference,
@@ -39,28 +39,29 @@ func printDCIList(dcis []*megaport.SolutionSummary, format string, noColor bool)
 	return output.PrintOutput(outputs, format, noColor)
 }
 
-// termOrNil returns nil for a term of 0, because the SDK sets 0 when the API
-// sends no term.
-func termOrNil(months int) *int {
-	if months == 0 {
+// nilIfZero returns nil for 0. The SDK sets 0 when the API sends null, and 0 is
+// not a valid term, speed, or location ID. With nil, JSON shows null, so a
+// script does not read a speed or a term of 0.
+func nilIfZero(n int) *int {
+	if n == 0 {
 		return nil
 	}
-	return &months
+	return &n
 }
 
 // dciOutput is one DCI with its term, price and member services, as `dci get`
-// shows it. The table leaves out the fields marked header:"-". Term,
-// AutoRenew, MonthlyRate, and Currency are nil when the API does not send
-// them, so JSON shows null and a script cannot read them as "no term",
-// "no renewal", or a rate of 0.
+// shows it. The table leaves out the fields marked header:"-". A field is nil
+// when the API does not send it, so JSON shows null and a script cannot read
+// it as "no term", "no renewal", or a rate of 0. Speed and the location IDs
+// are null until Megaport creates the VXC of the DCI.
 type dciOutput struct {
 	output.Output         `json:"-" header:"-"`
 	UID                   string       `json:"uid" header:"UID"`
 	Name                  string       `json:"name" header:"Name"`
 	ProvisioningStatus    string       `json:"provisioning_status" header:"Status"`
-	Speed                 int          `json:"speed" header:"Speed"`
-	ALocationID           int          `json:"a_end_location_id" header:"-"`
-	BLocationID           int          `json:"b_end_location_id" header:"-"`
+	Speed                 *int         `json:"speed" header:"Speed"`
+	ALocationID           *int         `json:"a_end_location_id" header:"-"`
+	BLocationID           *int         `json:"b_end_location_id" header:"-"`
 	Term                  *int         `json:"term" header:"Term"`
 	AutoRenew             *bool        `json:"auto_renew" header:"-"`
 	MonthlyRate           *json.Number `json:"monthly_rate" header:"Monthly Rate"`
@@ -83,9 +84,9 @@ func toDCIOutput(dci *megaport.Solution, billable *megaport.SolutionBillable) (d
 		UID:                   dci.UID,
 		Name:                  dci.Name,
 		ProvisioningStatus:    dci.ProvisioningStatus,
-		Speed:                 dci.SpeedMbps,
-		ALocationID:           dci.ALocationID,
-		BLocationID:           dci.BLocationID,
+		Speed:                 nilIfZero(dci.SpeedMbps),
+		ALocationID:           nilIfZero(dci.ALocationID),
+		BLocationID:           nilIfZero(dci.BLocationID),
 		Locked:                dci.Locked,
 		Active:                dci.Active,
 		ServiceLevelReference: dci.ServiceLevelReference,
@@ -127,7 +128,7 @@ type dciStatusOutput struct {
 	Name          string `json:"name" header:"Name"`
 	Status        string `json:"status" header:"Status"`
 	Type          string `json:"type" header:"Type"`
-	Speed         int    `json:"speed" header:"Speed"`
+	Speed         *int   `json:"speed" header:"Speed"`
 }
 
 func printDCIStatus(dci *megaport.Solution, format string, noColor bool) error {
@@ -139,7 +140,7 @@ func printDCIStatus(dci *megaport.Solution, format string, noColor bool) error {
 		Name:   dci.Name,
 		Status: dci.ProvisioningStatus,
 		Type:   dci.Type,
-		Speed:  dci.SpeedMbps,
+		Speed:  nilIfZero(dci.SpeedMbps),
 	}}
 	return output.PrintOutput(status, format, noColor)
 }

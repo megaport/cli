@@ -132,6 +132,9 @@ func GetDCIStatus(cmd *cobra.Command, args []string, noColor bool, outputFormat 
 	return printDCIStatus(dci, outputFormat, noColor)
 }
 
+// dciListHint ends an error about a UID that is not a DCI of the company.
+const dciListHint = "run 'megaport-cli dci list' to see your DCIs"
+
 // getDCI reads a Solution and checks it is a DCI, so a dci command never acts
 // on a Solution of another type.
 func getDCI(ctx context.Context, client *megaport.Client, uid string) (*megaport.Solution, error) {
@@ -140,10 +143,10 @@ func getDCI(ctx context.Context, client *megaport.Client, uid string) (*megaport
 		return nil, err
 	}
 	if solution == nil {
-		return nil, fmt.Errorf("no DCI found with UID: %s", uid)
+		return nil, fmt.Errorf("no DCI found with UID: %s — %s", uid, dciListHint)
 	}
 	if solution.Type != megaport.SolutionTypeDCI {
-		return nil, fmt.Errorf("%s is a %s, not a DCI", uid, solution.Type)
+		return nil, fmt.Errorf("%s is a %s, not a DCI — %s", uid, solution.Type, dciListHint)
 	}
 	return solution, nil
 }
@@ -177,7 +180,7 @@ func showDCI(dci *megaport.Solution, billable *megaport.SolutionBillable, billab
 // names a 'dcis' command that does not exist.
 func wrapDCIError(uid string, err error) error {
 	if isDCINotFound(err) {
-		return fmt.Errorf("DCI %q not found — run 'megaport-cli dci list' to see your DCIs: %w", uid, err)
+		return fmt.Errorf("DCI %q not found — %s: %w", uid, dciListHint, err)
 	}
 	return utils.WrapAPIError(err, "DCI", uid)
 }

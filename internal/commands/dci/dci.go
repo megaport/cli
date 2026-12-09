@@ -56,7 +56,7 @@ func buildGetCmd(rootCmd *cobra.Command) *cobra.Command {
 		WithExample(fmt.Sprintf("megaport-cli dci get %s", exampleDCIUID)).
 		WithExample(fmt.Sprintf("megaport-cli dci get %s --output json", exampleDCIUID)).
 		WithExample(fmt.Sprintf("megaport-cli dci get %s --watch", exampleDCIUID)).
-		WithImportantNote("The table leaves out some fields. Use --output json to see all fields").
+		WithImportantNote("The table and XML output leave out some fields. Use --output json or --output csv to see all fields").
 		WithRootCmd(rootCmd).
 		WithAliases([]string{"show"}).
 		Build()

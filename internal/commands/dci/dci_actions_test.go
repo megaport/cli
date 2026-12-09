@@ -1,6 +1,7 @@
 package dci
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/megaport/megaport-cli/internal/commands/config"
 	"github.com/megaport/megaport-cli/internal/testutil"
 	megaport "github.com/megaport/megaportgo"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -39,8 +41,8 @@ func TestListDCIs(t *testing.T) {
 			unexpectedOut: []string{"other-1", "Not a DCI"},
 		},
 		{
-			name:          "name filter ignores case",
-			flags:         map[string]string{"name": "LONDON"},
+			name:          "name filter ignores case and matches inside the name",
+			flags:         map[string]string{"name": "PARIS"},
 			format:        "table",
 			expectedOut:   []string{"dci-2"},
 			unexpectedOut: []string{"dci-1"},
@@ -183,7 +185,7 @@ func TestGetDCI(t *testing.T) {
 			setupMock: func(m *MockSolutionService) {
 				m.ForceNilGetSolution = true
 			},
-			expectedError: "no DCI found with UID: " + testDCIUID,
+			expectedError: "no DCI found with UID: " + testDCIUID + " — run 'megaport-cli dci list' to see your DCIs",
 		},
 		{
 			name:   "Solution of another type",
@@ -191,7 +193,7 @@ func TestGetDCI(t *testing.T) {
 			setupMock: func(m *MockSolutionService) {
 				m.GetSolutionResult = &megaport.Solution{UID: testDCIUID, Type: "OTHER"}
 			},
-			expectedError: "is a OTHER, not a DCI",
+			expectedError: "is a OTHER, not a DCI — run 'megaport-cli dci list' to see your DCIs",
 		},
 	}
 
@@ -226,6 +228,7 @@ func TestGetDCI(t *testing.T) {
 			for _, want := range tt.expectedOut {
 				assert.Contains(t, out, want)
 			}
+			assert.Equal(t, testDCIUID, mock.CapturedBillableUID, "get must read the billable of the same DCI")
 		})
 	}
 }
@@ -316,6 +319,20 @@ func TestGetDCIStatus(t *testing.T) {
 			},
 			expectedError: `DCI "` + testDCIUID + `" not found — run 'megaport-cli dci list' to see your DCIs`,
 		},
+		{
+			name: "nil DCI names the dci list command",
+			setupMock: func(m *MockSolutionService) {
+				m.ForceNilGetSolution = true
+			},
+			expectedError: "no DCI found with UID: " + testDCIUID + " — run 'megaport-cli dci list' to see your DCIs",
+		},
+		{
+			name: "Solution of another type names the dci list command",
+			setupMock: func(m *MockSolutionService) {
+				m.GetSolutionResult = &megaport.Solution{UID: testDCIUID, Type: "OTHER"}
+			},
+			expectedError: "is a OTHER, not a DCI — run 'megaport-cli dci list' to see your DCIs",
+		},
 	}
 
 	for _, tt := range tests {
@@ -394,6 +411,10 @@ func TestGetDCIHelper(t *testing.T) {
 			if tt.expectedError != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.expectedError)
+				if tt.err == nil {
+					// A UID that is not a DCI of the company gets the list hint.
+					assert.Contains(t, err.Error(), "megaport-cli dci list")
+				}
 				assert.Nil(t, dci)
 				return
 			}
@@ -456,6 +477,80 @@ func TestWrapDCIError(t *testing.T) {
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.expectedText)
 			assert.ErrorIs(t, err, tt.err)
+		})
+	}
+}
+
+// newWatchCommand returns the dci command with --watch, a short interval, and a
+// short timeout, so the watch polls a few times and then stops.
+func newWatchCommand(t *testing.T, name string) *cobra.Command {
+	t.Helper()
+	cmd := newDCICommand(t, name)
+	// The root command adds --timeout in the CLI. The test root command does not.
+	if cmd.Flags().Lookup("timeout") == nil {
+		cmd.Flags().Duration("timeout", 0, "")
+	}
+	require.NoError(t, cmd.Flags().Set("watch", "true"))
+	require.NoError(t, cmd.Flags().Set("interval", "20ms"))
+	require.NoError(t, cmd.Flags().Set("timeout", "200ms"))
+	return cmd
+}
+
+func TestDCIWatch(t *testing.T) {
+	provisioning := testDCI()
+	provisioning.ProvisioningStatus = megaport.SERVICE_CONFIGURED
+	live := testDCI()
+
+	run := map[string]func(cmd *cobra.Command, format string) error{
+		"get": func(cmd *cobra.Command, format string) error {
+			return GetDCI(cmd, []string{testDCIUID}, true, format)
+		},
+		"status": func(cmd *cobra.Command, format string) error {
+			return GetDCIStatus(cmd, []string{testDCIUID}, true, format)
+		},
+	}
+
+	for name, runCmd := range run {
+		t.Run(name+" polls and shows the status change", func(t *testing.T) {
+			mock := &MockSolutionService{GetSolutionResults: []*megaport.Solution{provisioning, live}}
+			setupMock(t, mock)
+
+			var err error
+			out := output.CaptureOutput(func() { err = runCmd(newWatchCommand(t, name), "json") })
+
+			// The watch stops at the timeout.
+			require.Error(t, err)
+			assert.ErrorIs(t, err, context.DeadlineExceeded)
+			assert.GreaterOrEqual(t, mock.GetSolutionCallCount, 2)
+			assert.Contains(t, out, testDCIUID)
+			assert.Contains(t, out, "Status changed: "+megaport.SERVICE_CONFIGURED+" → "+megaport.SERVICE_LIVE)
+			if name == "get" {
+				assert.Equal(t, testDCIUID, mock.CapturedBillableUID)
+			} else {
+				assert.Equal(t, 0, mock.BillableCallCounter, "status must not read the billable")
+			}
+		})
+
+		t.Run(name+" poll error has the dci list hint", func(t *testing.T) {
+			mock := &MockSolutionService{GetSolutionErr: notFoundError()}
+			setupMock(t, mock)
+
+			// Use table output, because PrintError prints nothing for JSON output.
+			out := output.CaptureOutput(func() { _ = runCmd(newWatchCommand(t, name), "table") })
+
+			assert.Contains(t, out, "Failed to poll DCI "+testDCIUID)
+			assert.Contains(t, out, "megaport-cli dci list")
+		})
+
+		t.Run(name+" other Solution type has the dci list hint", func(t *testing.T) {
+			mock := &MockSolutionService{GetSolutionResult: &megaport.Solution{UID: testDCIUID, Type: "OTHER"}}
+			setupMock(t, mock)
+
+			// Use table output, because PrintError prints nothing for JSON output.
+			out := output.CaptureOutput(func() { _ = runCmd(newWatchCommand(t, name), "table") })
+
+			assert.Contains(t, out, "is a OTHER, not a DCI")
+			assert.Contains(t, out, "megaport-cli dci list")
 		})
 	}
 }

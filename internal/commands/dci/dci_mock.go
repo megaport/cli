@@ -42,6 +42,7 @@ type MockSolutionService struct {
 	CapturedUnlockUID   string
 	MutationCallCount   int
 	BillableCallCounter int
+	CapturedBillableUID string
 }
 
 var _ megaport.SolutionService = (*MockSolutionService)(nil)
@@ -89,6 +90,7 @@ func (m *MockSolutionService) GetSolution(_ context.Context, solutionUID string)
 
 func (m *MockSolutionService) GetSolutionBillable(_ context.Context, solutionUID string) (*megaport.SolutionBillable, error) {
 	m.BillableCallCounter++
+	m.CapturedBillableUID = solutionUID
 	if m.GetSolutionBillableErr != nil {
 		return nil, m.GetSolutionBillableErr
 	}
