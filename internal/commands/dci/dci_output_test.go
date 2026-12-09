@@ -68,8 +68,10 @@ func TestToDCIOutput(t *testing.T) {
 		assert.Equal(t, 10000, out.Speed)
 		assert.Equal(t, 123, out.ALocationID)
 		assert.Equal(t, 456, out.BLocationID)
-		assert.Equal(t, 24, out.Term)
-		assert.True(t, out.AutoRenew)
+		require.NotNil(t, out.Term)
+		assert.Equal(t, 24, *out.Term)
+		require.NotNil(t, out.AutoRenew)
+		assert.True(t, *out.AutoRenew)
 		assert.Equal(t, "1500.00", out.MonthlyRate)
 		assert.Equal(t, "USD", out.Currency)
 		assert.Equal(t, "port-a-uid", out.AEndPortUID)
@@ -80,7 +82,9 @@ func TestToDCIOutput(t *testing.T) {
 	t.Run("without the billable", func(t *testing.T) {
 		out, err := toDCIOutput(testDCI(), nil)
 		require.NoError(t, err)
-		assert.Zero(t, out.Term)
+		// nil, not 0 and false: the term and the auto-renew setting are unknown.
+		assert.Nil(t, out.Term)
+		assert.Nil(t, out.AutoRenew)
 		assert.Empty(t, out.MonthlyRate)
 		assert.Empty(t, out.Currency)
 	})
@@ -91,7 +95,10 @@ func TestToDCIOutput(t *testing.T) {
 			Price:              &megaport.SolutionPrice{Currency: "USD"},
 		})
 		require.NoError(t, err)
-		assert.Equal(t, 12, out.Term)
+		require.NotNil(t, out.Term)
+		assert.Equal(t, 12, *out.Term)
+		require.NotNil(t, out.AutoRenew)
+		assert.False(t, *out.AutoRenew)
 		assert.Empty(t, out.MonthlyRate)
 		assert.Equal(t, "USD", out.Currency)
 	})
@@ -135,6 +142,35 @@ func TestPrintDCI_JSON(t *testing.T) {
 	assert.Equal(t, true, got[0]["auto_renew"])
 	assert.Equal(t, true, got[0]["active"])
 	assert.Equal(t, "PO-1234", got[0]["service_level_reference"])
+}
+
+// Without the billable, JSON shows null for the term and the auto-renew
+// setting, and the table and CSV leave them blank.
+func TestPrintDCI_WithoutBillable(t *testing.T) {
+	t.Run("JSON", func(t *testing.T) {
+		out := output.CaptureOutput(func() {
+			assert.NoError(t, printDCI(testDCI(), nil, "json", true))
+		})
+		var got []map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte(out), &got))
+		require.Len(t, got, 1)
+		for _, key := range []string{"term", "auto_renew"} {
+			value, present := got[0][key]
+			assert.True(t, present, "%s must be in the JSON", key)
+			assert.Nil(t, value, "%s must be null", key)
+		}
+		assert.Equal(t, "", got[0]["monthly_rate"])
+		assert.Equal(t, "", got[0]["currency"])
+	})
+
+	t.Run("CSV", func(t *testing.T) {
+		out := output.CaptureOutput(func() {
+			assert.NoError(t, printDCI(testDCI(), nil, "csv", true))
+		})
+		// The location IDs, then an empty term, auto-renew setting, monthly rate
+		// and currency, then locked.
+		assert.Contains(t, out, "123,456,,,,,false")
+	})
 }
 
 func TestPrintDCI_Nil(t *testing.T) {

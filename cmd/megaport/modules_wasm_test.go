@@ -74,7 +74,6 @@ func TestAccountPartnerAdminModulesRegistered(t *testing.T) {
 }
 
 // TestDCIModuleRegistered verifies the dci module is wired into the WASM command
-// tree (ENG-38494). Each case is help-only so no network call is made.
 func TestDCIModuleRegistered(t *testing.T) {
 	cases := []struct {
 		name  string

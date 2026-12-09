@@ -38,7 +38,9 @@ func printDCIList(dcis []*megaport.SolutionSummary, format string, noColor bool)
 }
 
 // dciOutput is one DCI with its term, price and member services, as `dci get`
-// shows it. The table leaves out the fields marked header:"-".
+// shows it. The table leaves out the fields marked header:"-". Term and
+// AutoRenew are nil when the term and price are not available, so JSON shows
+// null and a script cannot read them as "no term" or "no renewal".
 type dciOutput struct {
 	output.Output         `json:"-" header:"-"`
 	UID                   string `json:"uid" header:"UID"`
@@ -47,8 +49,8 @@ type dciOutput struct {
 	Speed                 int    `json:"speed" header:"Speed"`
 	ALocationID           int    `json:"a_end_location_id" header:"-"`
 	BLocationID           int    `json:"b_end_location_id" header:"-"`
-	Term                  int    `json:"term" header:"Term"`
-	AutoRenew             bool   `json:"auto_renew" header:"-"`
+	Term                  *int   `json:"term" header:"Term"`
+	AutoRenew             *bool  `json:"auto_renew" header:"-"`
 	MonthlyRate           string `json:"monthly_rate" header:"Monthly Rate"`
 	Currency              string `json:"currency" header:"Currency"`
 	Locked                bool   `json:"locked" header:"Locked"`
@@ -60,7 +62,7 @@ type dciOutput struct {
 }
 
 // toDCIOutput builds the output of one DCI. billable may be nil, which leaves
-// the term and the price empty.
+// the term, the auto-renew setting and the price empty.
 func toDCIOutput(dci *megaport.Solution, billable *megaport.SolutionBillable) (dciOutput, error) {
 	if dci == nil {
 		return dciOutput{}, fmt.Errorf("invalid DCI: nil value")
@@ -80,8 +82,8 @@ func toDCIOutput(dci *megaport.Solution, billable *megaport.SolutionBillable) (d
 		VXCUID:                dci.MemberUID(megaport.SolutionMemberRoleVXC),
 	}
 	if billable != nil {
-		out.Term = billable.ContractTermMonths
-		out.AutoRenew = billable.AutoRenewTerm
+		out.Term = &billable.ContractTermMonths
+		out.AutoRenew = &billable.AutoRenewTerm
 		if billable.Price != nil {
 			out.Currency = billable.Price.Currency
 			// The API sends no rate to a company without pricing visibility.

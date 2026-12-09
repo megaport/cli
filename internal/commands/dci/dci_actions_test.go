@@ -231,6 +231,32 @@ func TestGetDCI(t *testing.T) {
 	}
 }
 
+// A failed read of the term and price must not look like "no term" and "no
+// renewal" in JSON.
+func TestGetDCI_JSON_BillableFailure(t *testing.T) {
+	mock := &MockSolutionService{
+		GetSolutionResult:      testDCI(),
+		GetSolutionBillableErr: fmt.Errorf("billable unavailable"),
+	}
+	setupMock(t, mock)
+
+	// Capture stdout only. The warning goes to stderr, so stdout stays valid JSON.
+	var err error
+	out := output.CaptureStdout(func() {
+		err = GetDCI(newDCICommand(t, "get"), []string{testDCIUID}, true, "json")
+	})
+	require.NoError(t, err)
+
+	var got []map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(out), &got))
+	require.Len(t, got, 1)
+	assert.Equal(t, testDCIUID, got[0]["uid"])
+	assert.Nil(t, got[0]["term"])
+	assert.Nil(t, got[0]["auto_renew"])
+	assert.Equal(t, "", got[0]["monthly_rate"])
+	assert.Equal(t, "", got[0]["currency"])
+}
+
 func TestGetDCI_JSON(t *testing.T) {
 	rate := 99.0
 	mock := &MockSolutionService{
