@@ -70,9 +70,12 @@ func TestToDCIOutput(t *testing.T) {
 		assert.Equal(t, testDCIUID, out.UID)
 		assert.Equal(t, "Sydney to Melbourne", out.Name)
 		assert.Equal(t, "LIVE", out.ProvisioningStatus)
-		assert.Equal(t, 10000, out.Speed)
-		assert.Equal(t, 123, out.ALocationID)
-		assert.Equal(t, 456, out.BLocationID)
+		require.NotNil(t, out.Speed)
+		assert.Equal(t, 10000, *out.Speed)
+		require.NotNil(t, out.ALocationID)
+		assert.Equal(t, 123, *out.ALocationID)
+		require.NotNil(t, out.BLocationID)
+		assert.Equal(t, 456, *out.BLocationID)
 		require.NotNil(t, out.Term)
 		assert.Equal(t, 24, *out.Term)
 		require.NotNil(t, out.AutoRenew)
@@ -117,6 +120,28 @@ func TestToDCIOutput(t *testing.T) {
 		assert.Empty(t, out.AEndPortUID)
 		assert.Empty(t, out.BEndPortUID)
 		assert.Empty(t, out.VXCUID)
+	})
+
+	// The API sends null for the speed and the location IDs until Megaport
+	// creates the VXC of the DCI. The SDK sets 0, and the output sets nil.
+	t.Run("DCI before its VXC exists", func(t *testing.T) {
+		out, err := toDCIOutput(&megaport.Solution{UID: testDCIUID}, nil)
+		require.NoError(t, err)
+		assert.Nil(t, out.Speed)
+		assert.Nil(t, out.ALocationID)
+		assert.Nil(t, out.BLocationID)
+
+		jsonOut := output.CaptureOutput(func() {
+			assert.NoError(t, printDCI(&megaport.Solution{UID: testDCIUID}, nil, "json", true))
+		})
+		var got []map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte(jsonOut), &got))
+		require.Len(t, got, 1)
+		for _, key := range []string{"speed", "a_end_location_id", "b_end_location_id"} {
+			value, present := got[0][key]
+			assert.True(t, present, "%s must be in the JSON", key)
+			assert.Nil(t, value, "%s must be null", key)
+		}
 	})
 
 	t.Run("nil DCI", func(t *testing.T) {
@@ -214,6 +239,18 @@ func TestPrintDCIStatus(t *testing.T) {
 		assert.Equal(t, "LIVE", got[0]["status"])
 		assert.Equal(t, "DCI", got[0]["type"])
 		assert.Equal(t, float64(10000), got[0]["speed"])
+	})
+
+	t.Run("JSON before the VXC exists", func(t *testing.T) {
+		out := output.CaptureOutput(func() {
+			assert.NoError(t, printDCIStatus(&megaport.Solution{UID: testDCIUID, Type: megaport.SolutionTypeDCI}, "json", true))
+		})
+		var got []map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte(out), &got))
+		require.Len(t, got, 1)
+		value, present := got[0]["speed"]
+		assert.True(t, present, "speed must be in the JSON")
+		assert.Nil(t, value, "speed must be null")
 	})
 
 	t.Run("table", func(t *testing.T) {
