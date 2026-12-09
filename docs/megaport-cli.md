@@ -71,6 +71,7 @@ megaport-cli [flags]
 * [billing-market](megaport-cli_billing-market.md)
 * [completion](megaport-cli_completion.md)
 * [config](megaport-cli_config.md)
+* [dci](megaport-cli_dci.md)
 * [generate-docs](megaport-cli_generate-docs.md)
 * [ix](megaport-cli_ix.md)
 * [locations](megaport-cli_locations.md)
