@@ -237,6 +237,7 @@ Key architectural components:
 - `mve`: Manage Megaport Virtual Edge instances
 - `vxc`: Manage Virtual Cross Connects
 - `ix`: Manage Internet Exchange connections
+- `dci`: List and view Data Centre Interconnects (two Ports and one VXC, ordered as one item)
 - `nat-gateway`: Manage NAT Gateways
 - `partners`: List and search partner ports
 - `product`: List products and look up product types by UID
@@ -576,6 +577,22 @@ megaport-cli status --include-inactive
 megaport-cli status -o json
 ```
 
+#### Data Centre Interconnect (DCI)
+
+A DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item.
+
+```sh
+# List DCIs
+megaport-cli dci list
+megaport-cli dci list --include-inactive
+
+# Show one DCI with its term, price, Ports, and VXC
+megaport-cli dci get DCI_UID
+
+# Check the provisioning status of a DCI
+megaport-cli dci status DCI_UID
+```
+
 #### Billing Market
 
 ```sh
@@ -685,6 +702,7 @@ The CLI includes comprehensive generated documentation in the `docs` folder:
   - MCR - Megaport Cloud Router management
   - MVE - Megaport Virtual Edge devices
   - IX - Internet Exchange connections
+  - DCI - Data Centre Interconnects
   - Partners - Cloud service provider connections
   - Service Keys - Manage service keys for connections
   - Users - Manage company users

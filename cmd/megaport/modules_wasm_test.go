@@ -72,3 +72,27 @@ func TestAccountPartnerAdminModulesRegistered(t *testing.T) {
 		})
 	}
 }
+
+// TestDCIModuleRegistered verifies the dci module is wired into the WASM command
+// tree (ENG-38494). Each case is help-only so no network call is made.
+func TestDCIModuleRegistered(t *testing.T) {
+	cases := []struct {
+		name  string
+		args  []string
+		usage string
+	}{
+		{"dci", []string{"megaport-cli", "dci", "--help"}, "Usage:\n  megaport-cli dci"},
+		{"dci list", []string{"megaport-cli", "dci", "list", "--help"}, "Usage:\n  megaport-cli dci list"},
+		{"dci get", []string{"megaport-cli", "dci", "get", "--help"}, "Usage:\n  megaport-cli dci get"},
+		{"dci status", []string{"megaport-cli", "dci", "status", "--help"}, "Usage:\n  megaport-cli dci status"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wasm.ResetOutputBuffers()
+			_ = ExecuteWithArgs(tc.args)
+			out := wasm.GetCapturedOutput()
+			assert.Contains(t, out, tc.usage, "%v should be registered and show its usage path", tc.args)
+		})
+	}
+}

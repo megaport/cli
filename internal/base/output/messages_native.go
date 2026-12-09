@@ -31,7 +31,7 @@ func PrintErrorJSON(code int, message string) {
 // to stderr regardless of the output format so that stdout carries only the
 // formatted data stream (table/csv/xml/json).
 
-func PrintSuccess(format string, noColor bool, args ...interface{}) {
+func PrintSuccess(format string, noColor bool, args ...any) {
 	if IsQuiet() {
 		return
 	}
@@ -48,7 +48,7 @@ func PrintSuccess(format string, noColor bool, args ...interface{}) {
 // shown. In json mode it is a no-op: the RunE wrapper owns error output and
 // emits a single structured envelope, so a human "✗" line would both duplicate
 // it and corrupt the machine-readable stream.
-func PrintError(format string, noColor bool, args ...interface{}) {
+func PrintError(format string, noColor bool, args ...any) {
 	if GetOutputFormat() == "json" {
 		return
 	}
@@ -62,7 +62,7 @@ func PrintError(format string, noColor bool, args ...interface{}) {
 	markErrorEmitted()
 }
 
-func PrintWarning(format string, noColor bool, args ...interface{}) {
+func PrintWarning(format string, noColor bool, args ...any) {
 	if IsQuiet() {
 		return
 	}
@@ -75,7 +75,7 @@ func PrintWarning(format string, noColor bool, args ...interface{}) {
 	}
 }
 
-func PrintInfo(format string, noColor bool, args ...interface{}) {
+func PrintInfo(format string, noColor bool, args ...any) {
 	if IsQuiet() {
 		return
 	}
@@ -90,7 +90,7 @@ func PrintInfo(format string, noColor bool, args ...interface{}) {
 
 // PrintPlain prints a plain line with no icon prefix. Like PrintInfo it is
 // suppressed in quiet mode and routed to stderr in JSON output mode.
-func PrintPlain(format string, _ bool, args ...interface{}) {
+func PrintPlain(format string, _ bool, args ...any) {
 	if IsQuiet() {
 		return
 	}
