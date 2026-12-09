@@ -50,7 +50,7 @@ func promptForIPSecTunnelCountUpdate(noColor bool) (int, error) {
 	return count, nil
 }
 
-func promptForUpdateMCRDetails(mcrUID, currentCostCentre string, noColor bool) (*megaport.ModifyMCRRequest, error) {
+func promptForUpdateMCRDetails(mcrUID string, noColor bool) (*megaport.ModifyMCRRequest, error) {
 	req := &megaport.ModifyMCRRequest{
 		MCRID: mcrUID,
 	}
@@ -73,7 +73,7 @@ func promptForUpdateMCRDetails(mcrUID, currentCostCentre string, noColor bool) (
 		return nil, err
 	}
 	if costCentre != "" {
-		req.CostCentre = costCentre
+		req.CostCentre = &costCentre
 		fieldsUpdated = true
 	}
 
@@ -142,12 +142,6 @@ func promptForUpdateMCRDetails(mcrUID, currentCostCentre string, noColor bool) (
 
 	if !fieldsUpdated {
 		return nil, fmt.Errorf("at least one field must be updated")
-	}
-
-	// Re-send the current cost centre when the user skipped the prompt, so the
-	// update doesn't wipe it.
-	if req.CostCentre == "" {
-		req.CostCentre = currentCostCentre
 	}
 
 	req.WaitForUpdate = true

@@ -194,7 +194,7 @@ func TestPromptForUpdateMVEDetails_Success(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "mve-123", req.MVEID)
 	assert.Equal(t, "NewName", req.Name)
-	assert.Equal(t, "", req.CostCentre)
+	assert.Nil(t, req.CostCentre)
 	assert.Nil(t, req.ContractTermMonths)
 }
 

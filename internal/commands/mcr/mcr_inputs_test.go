@@ -144,7 +144,7 @@ func TestProcessJSONUpdateMCRInput(t *testing.T) {
 				jsonFile = tmpFile.Name()
 			}
 
-			req, _, err := processJSONUpdateMCRInput(tt.jsonStr, jsonFile)
+			req, err := processJSONUpdateMCRInput(tt.jsonStr, jsonFile)
 			if tt.expectedError != "" {
 				assert.Error(t, err)
 				assert.Contains(t, err.Error(), tt.expectedError)
@@ -157,7 +157,7 @@ func TestProcessJSONUpdateMCRInput(t *testing.T) {
 }
 
 func TestProcessJSONUpdateMCRInput_MCRAsnSet(t *testing.T) {
-	req, _, err := processJSONUpdateMCRInput(`{"mcrAsn":65010}`, "")
+	req, err := processJSONUpdateMCRInput(`{"mcrAsn":65010}`, "")
 	assert.NoError(t, err)
 	require.NotNil(t, req)
 	require.NotNil(t, req.MCRAsn, "MCRAsn should be set when mcrAsn is provided in JSON")
@@ -165,20 +165,20 @@ func TestProcessJSONUpdateMCRInput_MCRAsnSet(t *testing.T) {
 }
 
 func TestProcessJSONUpdateMCRInput_MCRAsnOutOfRangeRejected(t *testing.T) {
-	_, _, err := processJSONUpdateMCRInput(`{"mcrAsn":0}`, "")
+	_, err := processJSONUpdateMCRInput(`{"mcrAsn":0}`, "")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "MCR ASN")
 }
 
 func TestProcessJSONUpdateMCRInput_MCRAsnUnsetWhenKeyAbsent(t *testing.T) {
-	req, _, err := processJSONUpdateMCRInput(`{"name":"only-name"}`, "")
+	req, err := processJSONUpdateMCRInput(`{"name":"only-name"}`, "")
 	assert.NoError(t, err)
 	require.NotNil(t, req)
 	assert.Nil(t, req.MCRAsn, "MCRAsn should remain nil when mcrAsn key is absent")
 }
 
 func TestProcessJSONUpdateMCRInput_MCRAsnNullRejected(t *testing.T) {
-	_, _, err := processJSONUpdateMCRInput(`{"mcrAsn":null}`, "")
+	_, err := processJSONUpdateMCRInput(`{"mcrAsn":null}`, "")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid MCR ASN: null value")
 }
@@ -243,7 +243,7 @@ func TestProcessFlagUpdateMCRInput(t *testing.T) {
 				require.NoError(t, cmd.Flags().Set(k, v))
 			}
 
-			req, _, err := processFlagUpdateMCRInput(cmd, "mcr-123")
+			req, err := processFlagUpdateMCRInput(cmd, "mcr-123")
 			if tt.expectedError != "" {
 				assert.Error(t, err)
 				assert.Contains(t, err.Error(), tt.expectedError)
@@ -266,7 +266,7 @@ func TestProcessFlagUpdateMCRInput_MCRAsnSet(t *testing.T) {
 
 	require.NoError(t, cmd.Flags().Set("mcr-asn", "65001"))
 
-	req, _, err := processFlagUpdateMCRInput(cmd, "mcr-123")
+	req, err := processFlagUpdateMCRInput(cmd, "mcr-123")
 	assert.NoError(t, err)
 	require.NotNil(t, req)
 	require.NotNil(t, req.MCRAsn, "MCRAsn should be set when --mcr-asn flag is provided")
@@ -283,7 +283,7 @@ func TestProcessFlagUpdateMCRInput_MCRAsnOutOfRangeRejected(t *testing.T) {
 
 	require.NoError(t, cmd.Flags().Set("mcr-asn", "0"))
 
-	_, _, err := processFlagUpdateMCRInput(cmd, "mcr-123")
+	_, err := processFlagUpdateMCRInput(cmd, "mcr-123")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "MCR ASN")
 }
@@ -298,17 +298,14 @@ func TestProcessFlagUpdateMCRInput_MCRAsnUnsetWhenFlagAbsent(t *testing.T) {
 
 	require.NoError(t, cmd.Flags().Set("name", "stays"))
 
-	req, _, err := processFlagUpdateMCRInput(cmd, "mcr-123")
+	req, err := processFlagUpdateMCRInput(cmd, "mcr-123")
 	assert.NoError(t, err)
 	require.NotNil(t, req)
 	assert.Nil(t, req.MCRAsn, "MCRAsn should remain nil when --mcr-asn flag is not changed")
 }
 
-// The SDK sends costCentre without omitempty, so an empty value on update wipes
-// it. The builders report whether the caller supplied costCentre; UpdateMCR
-// re-sends the current value when they didn't. These tests pin that signal for
-// each input mode (the end-to-end preserve is covered by TestUpdateMCR_*).
-func TestProcessFlagUpdateMCRInput_CostCentreProvided(t *testing.T) {
+// A nil CostCentre leaves the value unchanged; a pointer to "" clears it.
+func TestProcessFlagUpdateMCRInput_CostCentre(t *testing.T) {
 	newCmd := func() *cobra.Command {
 		cmd := &cobra.Command{Use: "test"}
 		cmd.Flags().String("name", "", "")
@@ -319,62 +316,61 @@ func TestProcessFlagUpdateMCRInput_CostCentreProvided(t *testing.T) {
 		return cmd
 	}
 
-	t.Run("name-only update does not supply cost centre", func(t *testing.T) {
+	t.Run("name-only update leaves cost centre nil", func(t *testing.T) {
 		cmd := newCmd()
 		require.NoError(t, cmd.Flags().Set("name", "new-name"))
-		req, provided, err := processFlagUpdateMCRInput(cmd, "mcr-123")
+		req, err := processFlagUpdateMCRInput(cmd, "mcr-123")
 		require.NoError(t, err)
-		assert.False(t, provided)
-		assert.Equal(t, "", req.CostCentre)
+		assert.Nil(t, req.CostCentre)
 	})
 
-	t.Run("explicit cost centre is supplied", func(t *testing.T) {
+	t.Run("explicit cost centre is a pointer to the value", func(t *testing.T) {
 		cmd := newCmd()
 		require.NoError(t, cmd.Flags().Set("cost-centre", "Finance"))
-		req, provided, err := processFlagUpdateMCRInput(cmd, "mcr-123")
+		req, err := processFlagUpdateMCRInput(cmd, "mcr-123")
 		require.NoError(t, err)
-		assert.True(t, provided)
-		assert.Equal(t, "Finance", req.CostCentre)
+		assert.Equal(t, megaport.PtrTo("Finance"), req.CostCentre)
 	})
 
-	t.Run("explicit empty cost centre is supplied", func(t *testing.T) {
+	t.Run("explicit empty cost centre is a pointer to empty string", func(t *testing.T) {
 		cmd := newCmd()
 		require.NoError(t, cmd.Flags().Set("name", "new-name"))
 		require.NoError(t, cmd.Flags().Set("cost-centre", ""))
-		req, provided, err := processFlagUpdateMCRInput(cmd, "mcr-123")
+		req, err := processFlagUpdateMCRInput(cmd, "mcr-123")
 		require.NoError(t, err)
-		assert.True(t, provided)
-		assert.Equal(t, "", req.CostCentre)
+		assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
 	})
 }
 
-func TestProcessJSONUpdateMCRInput_CostCentreProvided(t *testing.T) {
-	t.Run("name-only update does not supply cost centre", func(t *testing.T) {
-		req, provided, err := processJSONUpdateMCRInput(`{"name":"new-name"}`, "")
+func TestProcessJSONUpdateMCRInput_CostCentre(t *testing.T) {
+	t.Run("name-only update leaves cost centre nil", func(t *testing.T) {
+		req, err := processJSONUpdateMCRInput(`{"name":"new-name"}`, "")
 		require.NoError(t, err)
-		assert.False(t, provided)
-		assert.Equal(t, "", req.CostCentre)
+		assert.Nil(t, req.CostCentre)
 	})
 
-	t.Run("explicit cost centre is supplied", func(t *testing.T) {
-		req, provided, err := processJSONUpdateMCRInput(`{"name":"new-name","costCentre":"Finance"}`, "")
+	t.Run("explicit cost centre is a pointer to the value", func(t *testing.T) {
+		req, err := processJSONUpdateMCRInput(`{"name":"new-name","costCentre":"Finance"}`, "")
 		require.NoError(t, err)
-		assert.True(t, provided)
-		assert.Equal(t, "Finance", req.CostCentre)
+		assert.Equal(t, megaport.PtrTo("Finance"), req.CostCentre)
 	})
 
-	t.Run("explicit empty cost centre is supplied", func(t *testing.T) {
-		req, provided, err := processJSONUpdateMCRInput(`{"name":"new-name","costCentre":""}`, "")
+	t.Run("explicit empty cost centre is a pointer to empty string", func(t *testing.T) {
+		req, err := processJSONUpdateMCRInput(`{"name":"new-name","costCentre":""}`, "")
 		require.NoError(t, err)
-		assert.True(t, provided)
-		assert.Equal(t, "", req.CostCentre)
+		assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
 	})
 
-	t.Run("cost centre as sole field is supplied", func(t *testing.T) {
-		req, provided, err := processJSONUpdateMCRInput(`{"costCentre":""}`, "")
+	t.Run("cost centre as sole field is a pointer to empty string", func(t *testing.T) {
+		req, err := processJSONUpdateMCRInput(`{"costCentre":""}`, "")
 		require.NoError(t, err)
-		assert.True(t, provided)
-		assert.Equal(t, "", req.CostCentre)
+		assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
+	})
+
+	t.Run("null cost centre is rejected", func(t *testing.T) {
+		_, err := processJSONUpdateMCRInput(`{"name":"new-name","costCentre":null}`, "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "invalid cost centre: null value")
 	})
 }
 

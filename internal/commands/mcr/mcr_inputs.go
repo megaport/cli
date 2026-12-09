@@ -126,21 +126,19 @@ func processFlagMCRInput(cmd *cobra.Command) (*megaport.BuyMCRRequest, error) {
 }
 
 // Builds and validates the request without any network round-trip so bad input
-// fails fast. The bool reports whether the caller supplied costCentre: the SDK
-// sends it without omitempty, so the caller re-sends the current value when this
-// is false to avoid wiping it (an explicit empty value still clears it).
-func processJSONUpdateMCRInput(jsonStr, jsonFile string) (*megaport.ModifyMCRRequest, bool, error) {
+// fails fast.
+func processJSONUpdateMCRInput(jsonStr, jsonFile string) (*megaport.ModifyMCRRequest, error) {
 	var jsonData []byte
 	var err error
 
 	jsonData, err = utils.ReadJSONInput(jsonStr, jsonFile)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 
 	var jsonMap map[string]interface{}
 	if err := json.Unmarshal(jsonData, &jsonMap); err != nil {
-		return nil, false, fmt.Errorf("failed to parse JSON: %w", err)
+		return nil, fmt.Errorf("failed to parse JSON: %w", err)
 	}
 
 	updateFields := []string{"name", "costCentre", "marketplaceVisibility", "contractTermMonths", "mcrAsn"}
@@ -153,26 +151,30 @@ func processJSONUpdateMCRInput(jsonStr, jsonFile string) (*megaport.ModifyMCRReq
 	}
 
 	if !anyFieldUpdated {
-		return nil, false, fmt.Errorf("at least one field must be updated")
+		return nil, fmt.Errorf("at least one field must be updated")
 	}
 
 	req := &megaport.ModifyMCRRequest{}
 	if err := json.Unmarshal(jsonData, req); err != nil {
-		return nil, false, fmt.Errorf("failed to parse JSON: %w", err)
+		return nil, fmt.Errorf("failed to parse JSON: %w", err)
 	}
 
 	if _, nameProvided := jsonMap["name"]; nameProvided && req.Name == "" {
-		return nil, false, fmt.Errorf("name cannot be empty if provided")
+		return nil, fmt.Errorf("name cannot be empty if provided")
+	}
+
+	if _, provided := jsonMap["costCentre"]; provided && req.CostCentre == nil {
+		return nil, fmt.Errorf("invalid cost centre: null value")
 	}
 
 	if term, provided := jsonMap["contractTermMonths"]; provided {
 		if req.ContractTermMonths == nil {
-			return nil, false, fmt.Errorf("invalid contract term: null value")
+			return nil, fmt.Errorf("invalid contract term: null value")
 		}
 
 		termFloat, ok := term.(float64)
 		if !ok {
-			return nil, false, fmt.Errorf("invalid contract term type: must be a number")
+			return nil, fmt.Errorf("invalid contract term type: must be a number")
 		}
 
 		// Note: fractional values (e.g. 12.5) are already rejected by the
@@ -180,24 +182,23 @@ func processJSONUpdateMCRInput(jsonStr, jsonFile string) (*megaport.ModifyMCRReq
 		// check math.Trunc here.
 		termValue := int(termFloat)
 		if err := validation.ValidateContractTerm(termValue); err != nil {
-			return nil, false, err
+			return nil, err
 		}
 	}
 
 	if _, provided := jsonMap["mcrAsn"]; provided {
 		if req.MCRAsn == nil {
-			return nil, false, fmt.Errorf("invalid MCR ASN: null value")
+			return nil, fmt.Errorf("invalid MCR ASN: null value")
 		}
 		if err := validation.ValidateMCRASN(int64(*req.MCRAsn)); err != nil {
-			return nil, false, err
+			return nil, err
 		}
 	}
 
-	_, costCentreProvided := jsonMap["costCentre"]
-	return req, costCentreProvided, nil
+	return req, nil
 }
 
-func processFlagUpdateMCRInput(cmd *cobra.Command, mcrUID string) (*megaport.ModifyMCRRequest, bool, error) {
+func processFlagUpdateMCRInput(cmd *cobra.Command, mcrUID string) (*megaport.ModifyMCRRequest, error) {
 	req := &megaport.ModifyMCRRequest{
 		MCRID: mcrUID,
 	}
@@ -209,20 +210,20 @@ func processFlagUpdateMCRInput(cmd *cobra.Command, mcrUID string) (*megaport.Mod
 	mcrAsnSet := cmd.Flags().Changed("mcr-asn")
 
 	if !nameSet && !costCentreSet && !marketplaceVisibilitySet && !termSet && !mcrAsnSet {
-		return nil, false, fmt.Errorf("at least one field must be updated")
+		return nil, fmt.Errorf("at least one field must be updated")
 	}
 
 	if nameSet {
 		name, _ := cmd.Flags().GetString("name")
 		if name == "" {
-			return nil, false, fmt.Errorf("name cannot be empty if provided")
+			return nil, fmt.Errorf("name cannot be empty if provided")
 		}
 		req.Name = name
 	}
 
 	if costCentreSet {
 		costCentre, _ := cmd.Flags().GetString("cost-centre")
-		req.CostCentre = costCentre
+		req.CostCentre = &costCentre
 	}
 
 	if marketplaceVisibilitySet {
@@ -233,7 +234,7 @@ func processFlagUpdateMCRInput(cmd *cobra.Command, mcrUID string) (*megaport.Mod
 	if termSet {
 		term, _ := cmd.Flags().GetInt("term")
 		if err := validation.ValidateContractTerm(term); err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		req.ContractTermMonths = &term
 	}
@@ -241,12 +242,12 @@ func processFlagUpdateMCRInput(cmd *cobra.Command, mcrUID string) (*megaport.Mod
 	if mcrAsnSet {
 		asn, _ := cmd.Flags().GetInt("mcr-asn")
 		if err := validation.ValidateMCRASN(int64(asn)); err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		req.MCRAsn = &asn
 	}
 
-	return req, costCentreSet, nil
+	return req, nil
 }
 
 func processJSONPrefixFilterListInput(jsonStr, jsonFile string, mcrUID string) (*megaport.CreateMCRPrefixFilterListRequest, error) {

@@ -351,7 +351,7 @@ func TestUpdateMVE(t *testing.T) {
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
 				assert.Equal(t, "mve-123", req.MVEID)
 				assert.Equal(t, "Updated MVE", req.Name)
-				assert.Equal(t, "New Cost Centre", req.CostCentre)
+				assert.Equal(t, megaport.PtrTo("New Cost Centre"), req.CostCentre)
 				assert.NotNil(t, req.ContractTermMonths)
 				assert.Equal(t, 24, *req.ContractTermMonths)
 				assert.True(t, req.WaitForUpdate)
@@ -374,7 +374,7 @@ func TestUpdateMVE(t *testing.T) {
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
 				assert.Equal(t, "mve-123", req.MVEID)
 				assert.Equal(t, "Flag Updated MVE", req.Name)
-				assert.Equal(t, "Flag Cost Centre", req.CostCentre)
+				assert.Equal(t, megaport.PtrTo("Flag Cost Centre"), req.CostCentre)
 				assert.NotNil(t, req.ContractTermMonths)
 				assert.Equal(t, 36, *req.ContractTermMonths)
 				assert.True(t, req.WaitForUpdate)
@@ -399,14 +399,14 @@ func TestUpdateMVE(t *testing.T) {
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
 				assert.Equal(t, "mve-123", req.MVEID)
 				assert.Equal(t, "JSON Updated MVE", req.Name)
-				assert.Equal(t, "JSON Cost Centre", req.CostCentre)
+				assert.Equal(t, megaport.PtrTo("JSON Cost Centre"), req.CostCentre)
 				assert.NotNil(t, req.ContractTermMonths)
 				assert.Equal(t, 12, *req.ContractTermMonths)
 				assert.True(t, req.WaitForUpdate)
 			},
 		},
 		{
-			name: "flag update without cost-centre preserves the existing one",
+			name: "flag update without cost-centre sends a nil cost centre",
 			args: []string{"mve-123"},
 			flags: map[string]string{
 				"name": "Renamed MVE",
@@ -418,7 +418,7 @@ func TestUpdateMVE(t *testing.T) {
 			expectedOutput: "MVE updated mve-123",
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
 				assert.Equal(t, "Renamed MVE", req.Name)
-				assert.Equal(t, "Existing CC", req.CostCentre)
+				assert.Nil(t, req.CostCentre)
 			},
 		},
 		{
@@ -433,11 +433,11 @@ func TestUpdateMVE(t *testing.T) {
 			},
 			expectedOutput: "MVE updated mve-123",
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
-				assert.Empty(t, req.CostCentre)
+				assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
 			},
 		},
 		{
-			name: "json update without cost-centre preserves the existing one",
+			name: "json update without cost-centre sends a nil cost centre",
 			args: []string{"mve-123"},
 			flags: map[string]string{
 				"json": `{"name":"JSON Renamed"}`,
@@ -449,7 +449,7 @@ func TestUpdateMVE(t *testing.T) {
 			expectedOutput: "MVE updated mve-123",
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
 				assert.Equal(t, "JSON Renamed", req.Name)
-				assert.Equal(t, "Existing CC", req.CostCentre)
+				assert.Nil(t, req.CostCentre)
 			},
 		},
 		{
@@ -464,11 +464,11 @@ func TestUpdateMVE(t *testing.T) {
 			},
 			expectedOutput: "MVE updated mve-123",
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
-				assert.Empty(t, req.CostCentre)
+				assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
 			},
 		},
 		{
-			name:        "interactive update preserves cost-centre when skipped",
+			name:        "interactive update sends a nil cost centre when skipped",
 			args:        []string{"mve-123"},
 			interactive: true,
 			prompts: []string{
@@ -483,7 +483,7 @@ func TestUpdateMVE(t *testing.T) {
 			expectedOutput: "MVE updated mve-123",
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
 				assert.Equal(t, "Renamed MVE", req.Name)
-				assert.Equal(t, "Existing CC", req.CostCentre)
+				assert.Nil(t, req.CostCentre)
 			},
 		},
 		{

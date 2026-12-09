@@ -50,46 +50,46 @@ func processFlagLAGPortInput(cmd *cobra.Command) (*megaport.BuyPortRequest, erro
 }
 
 // Builds and validates the request without any network round-trip so bad input
-// fails fast. The bool reports whether the caller supplied costCentre: the SDK
-// sends it without omitempty, so the caller re-sends the current value when this
-// is false to avoid wiping it (an explicit empty value still clears it).
-func processJSONUpdatePortInput(jsonStr, jsonFile string) (*megaport.ModifyPortRequest, bool, error) {
+// fails fast.
+func processJSONUpdatePortInput(jsonStr, jsonFile string) (*megaport.ModifyPortRequest, error) {
 	jsonData, err := utils.ReadJSONInput(jsonStr, jsonFile)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 
 	var jsonMap map[string]interface{}
 	if err := json.Unmarshal(jsonData, &jsonMap); err != nil {
-		return nil, false, fmt.Errorf("failed to parse JSON: %w", err)
+		return nil, fmt.Errorf("failed to parse JSON: %w", err)
 	}
 
 	req := &megaport.ModifyPortRequest{}
 	if err := json.Unmarshal(jsonData, req); err != nil {
-		return nil, false, fmt.Errorf("failed to parse JSON: %w", err)
+		return nil, fmt.Errorf("failed to parse JSON: %w", err)
+	}
+
+	if _, provided := jsonMap["costCentre"]; provided && req.CostCentre == nil {
+		return nil, fmt.Errorf("invalid cost centre: null value")
 	}
 
 	if req.ContractTermMonths != nil {
 		if err := validation.ValidateContractTerm(*req.ContractTermMonths); err != nil {
-			return nil, false, err
+			return nil, err
 		}
 	}
 
-	_, costCentreProvided := jsonMap["costCentre"]
-
 	isUpdating := req.Name != "" ||
 		req.MarketplaceVisibility != nil ||
-		costCentreProvided ||
+		req.CostCentre != nil ||
 		req.ContractTermMonths != nil
 
 	if !isUpdating {
-		return nil, false, fmt.Errorf("at least one field must be updated")
+		return nil, fmt.Errorf("at least one field must be updated")
 	}
 
-	return req, costCentreProvided, nil
+	return req, nil
 }
 
-func processFlagUpdatePortInput(cmd *cobra.Command, portUID string) (*megaport.ModifyPortRequest, bool, error) {
+func processFlagUpdatePortInput(cmd *cobra.Command, portUID string) (*megaport.ModifyPortRequest, error) {
 	req := &megaport.ModifyPortRequest{
 		PortID: portUID,
 	}
@@ -100,7 +100,7 @@ func processFlagUpdatePortInput(cmd *cobra.Command, portUID string) (*megaport.M
 	termSet := cmd.Flags().Changed("term")
 
 	if !nameSet && !mvSet && !ccSet && !termSet {
-		return nil, false, fmt.Errorf("at least one field must be updated")
+		return nil, fmt.Errorf("at least one field must be updated")
 	}
 
 	if nameSet {
@@ -115,18 +115,18 @@ func processFlagUpdatePortInput(cmd *cobra.Command, portUID string) (*megaport.M
 
 	if ccSet {
 		costCentre, _ := cmd.Flags().GetString("cost-centre")
-		req.CostCentre = costCentre
+		req.CostCentre = &costCentre
 	}
 
 	if termSet {
 		term, _ := cmd.Flags().GetInt("term")
 		if err := validation.ValidateContractTerm(term); err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		req.ContractTermMonths = &term
 	}
 
-	return req, ccSet, nil
+	return req, nil
 }
 
 func processFlagPortInput(cmd *cobra.Command) (*megaport.BuyPortRequest, error) {
