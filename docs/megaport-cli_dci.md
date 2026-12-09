@@ -1,10 +1,10 @@
 # dci
 
-Manage Data Centre Interconnects (DCIs) in the Megaport API
+List and view Data Centre Interconnects (DCIs) in the Megaport API
 
 ## Description
 
-Manage Data Centre Interconnects (DCIs) in the Megaport API.
+List and view Data Centre Interconnects (DCIs) in the Megaport API.
 
 A DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item. Use these commands to list your DCIs, get the details of a DCI, and check its status.
 

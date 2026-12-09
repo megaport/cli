@@ -11,8 +11,8 @@ const exampleDCIUID = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
 
 // AddCommandsTo builds the dci commands and adds them to the root command.
 func AddCommandsTo(rootCmd *cobra.Command) {
-	dciCmd := cmdbuilder.NewCommand("dci", "Manage Data Centre Interconnects (DCIs) in the Megaport API").
-		WithLongDesc("Manage Data Centre Interconnects (DCIs) in the Megaport API.\n\nA DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item. Use these commands to list your DCIs, get the details of a DCI, and check its status.").
+	dciCmd := cmdbuilder.NewCommand("dci", "List and view Data Centre Interconnects (DCIs) in the Megaport API").
+		WithLongDesc("List and view Data Centre Interconnects (DCIs) in the Megaport API.\n\nA DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item. Use these commands to list your DCIs, get the details of a DCI, and check its status.").
 		WithExample("megaport-cli dci list").
 		WithExample("megaport-cli dci get [dciUID]").
 		WithExample("megaport-cli dci status [dciUID]").
@@ -34,7 +34,7 @@ func buildListCmd(rootCmd *cobra.Command) *cobra.Command {
 		WithFlag("name", "", "Filter DCIs by name (partial match)").
 		WithBoolFlag("include-inactive", false, "Include cancelled DCIs").
 		WithIntFlag("limit", 0, "Maximum number of results to display (0 = unlimited)").
-		WithLongDesc("List all DCIs of your company in the Megaport API.\n\nThis command shows the UID, name, term, lock state, and service level reference of each DCI. By default, only active DCIs are shown.").
+		WithLongDesc("List all DCIs of your company in the Megaport API.\n\nThis command shows the UID, name, term, active state, lock state, and service level reference of each DCI. By default, only active DCIs are shown.").
 		WithOptionalFlag("name", "Filter DCIs by name (partial match)").
 		WithOptionalFlag("include-inactive", "Include cancelled DCIs").
 		WithOptionalFlag("limit", "Maximum number of results to display (0 = unlimited)").

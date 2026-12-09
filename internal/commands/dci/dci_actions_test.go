@@ -252,8 +252,8 @@ func TestGetDCI_JSON_BillableFailure(t *testing.T) {
 	assert.Equal(t, testDCIUID, got[0]["uid"])
 	assert.Nil(t, got[0]["term"])
 	assert.Nil(t, got[0]["auto_renew"])
-	assert.Equal(t, "", got[0]["monthly_rate"])
-	assert.Equal(t, "", got[0]["currency"])
+	assert.Nil(t, got[0]["monthly_rate"])
+	assert.Nil(t, got[0]["currency"])
 }
 
 func TestGetDCI_JSON(t *testing.T) {
@@ -282,7 +282,8 @@ func TestGetDCI_JSON(t *testing.T) {
 	assert.Equal(t, float64(456), got[0]["b_end_location_id"])
 	assert.Equal(t, float64(12), got[0]["term"])
 	assert.Equal(t, true, got[0]["auto_renew"])
-	assert.Equal(t, "99.00", got[0]["monthly_rate"])
+	assert.Equal(t, float64(99), got[0]["monthly_rate"])
+	assert.Contains(t, out, `"monthly_rate": 99.00`, "the rate must be a JSON number")
 	assert.Equal(t, "AUD", got[0]["currency"])
 	assert.Equal(t, "PO-1234", got[0]["service_level_reference"])
 	assert.Equal(t, "port-a-uid", got[0]["a_end_port_uid"])
@@ -431,5 +432,30 @@ func testDCI() *megaport.Solution {
 			{ServiceUID: "port-b-uid", Role: megaport.SolutionMemberRoleBEndPort},
 			{ServiceUID: "vxc-uid", Role: megaport.SolutionMemberRoleVXC},
 		},
+	}
+}
+
+func TestWrapDCIError(t *testing.T) {
+	tests := []struct {
+		name         string
+		err          error
+		expectedText string
+	}{
+		{name: "404 gives the dci list hint", err: notFoundError(), expectedText: "megaport-cli dci list"},
+		{
+			name:         "403 gives the permission hint",
+			err:          &megaport.ErrorResponse{Response: &http.Response{StatusCode: http.StatusForbidden}},
+			expectedText: "permission denied",
+		},
+		{name: "other error is unchanged", err: fmt.Errorf("connection reset"), expectedText: "connection reset"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := wrapDCIError(testDCIUID, tt.err)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.expectedText)
+			assert.ErrorIs(t, err, tt.err)
+		})
 	}
 }

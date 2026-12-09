@@ -61,10 +61,12 @@ func GetDCI(cmd *cobra.Command, args []string, noColor bool, outputFormat string
 			func(pollCtx context.Context, client *megaport.Client) (string, error) {
 				dci, err := getDCI(pollCtx, client, dciUID)
 				if err != nil {
-					return "", err
+					return "", wrapDCIError(dciUID, err)
 				}
 				billable, billableErr := client.SolutionService.GetSolutionBillable(pollCtx, dciUID)
-				return dci.ProvisioningStatus, showDCI(dci, billable, billableErr, outputFormat, noColor)
+				billable = billableOrWarn(dci, billable, billableErr, noColor)
+				// WatchLoop prints a returned error, so do not print it here.
+				return dci.ProvisioningStatus, printDCI(dci, billable, outputFormat, noColor)
 			})
 	}
 
@@ -103,7 +105,7 @@ func GetDCIStatus(cmd *cobra.Command, args []string, noColor bool, outputFormat 
 			func(pollCtx context.Context, client *megaport.Client) (string, error) {
 				dci, err := getDCI(pollCtx, client, dciUID)
 				if err != nil {
-					return "", err
+					return "", wrapDCIError(dciUID, err)
 				}
 				err = printDCIStatus(dci, outputFormat, noColor)
 				return dci.ProvisioningStatus, err
@@ -146,15 +148,22 @@ func getDCI(ctx context.Context, client *megaport.Client, uid string) (*megaport
 	return solution, nil
 }
 
-// showDCI prints a DCI with its term and price. A failed read of the term and
-// price (billableErr) does not stop the command: the DCI is still useful, so
-// showDCI prints a warning and shows the DCI without them. Call it only when no
+// billableOrWarn returns the term and price of a DCI. A failed read of the term
+// and price (billableErr) does not stop the command: the DCI is still useful,
+// so billableOrWarn prints a warning and returns nil. Call it only when no
 // spinner runs, so the warning does not mix with a spinner frame.
-func showDCI(dci *megaport.Solution, billable *megaport.SolutionBillable, billableErr error, outputFormat string, noColor bool) error {
+func billableOrWarn(dci *megaport.Solution, billable *megaport.SolutionBillable, billableErr error, noColor bool) *megaport.SolutionBillable {
 	if billableErr != nil {
 		output.PrintWarning("Failed to get the term and price of DCI %s: %v", noColor, dci.UID, billableErr)
-		billable = nil
+		return nil
 	}
+	return billable
+}
+
+// showDCI prints a DCI with its term and price. It prints an error if the
+// print fails. See billableOrWarn for billableErr.
+func showDCI(dci *megaport.Solution, billable *megaport.SolutionBillable, billableErr error, outputFormat string, noColor bool) error {
+	billable = billableOrWarn(dci, billable, billableErr, noColor)
 	if err := printDCI(dci, billable, outputFormat, noColor); err != nil {
 		output.PrintError("Failed to print DCI: %v", noColor, err)
 		return fmt.Errorf("failed to print DCI: %w", err)
@@ -162,17 +171,26 @@ func showDCI(dci *megaport.Solution, billable *megaport.SolutionBillable, billab
 	return nil
 }
 
-// dciError reports a failed action on one DCI, such as "get DCI". It adds a
-// hint to an API error, prints the error, and returns it for the caller to
-// return. It gives its own hint for a DCI that is not found, because the hint
-// of utils.WrapAPIError names a 'dcis' command that does not exist.
-func dciError(action, uid string, err error, noColor bool) error {
-	var apiErr *megaport.ErrorResponse
-	if errors.As(err, &apiErr) && apiErr.Response != nil && apiErr.Response.StatusCode == http.StatusNotFound {
-		err = fmt.Errorf("DCI %q not found — run 'megaport-cli dci list' to see your DCIs: %w", uid, err)
-	} else {
-		err = utils.WrapAPIError(err, "DCI", uid)
+// wrapDCIError adds a hint to an API error about one DCI. The watch polls use
+// it directly, because WatchLoop prints the error. It gives its own
+// hint for a DCI that is not found, because the hint of utils.WrapAPIError
+// names a 'dcis' command that does not exist.
+func wrapDCIError(uid string, err error) error {
+	if isDCINotFound(err) {
+		return fmt.Errorf("DCI %q not found — run 'megaport-cli dci list' to see your DCIs: %w", uid, err)
 	}
+	return utils.WrapAPIError(err, "DCI", uid)
+}
+
+func isDCINotFound(err error) bool {
+	var apiErr *megaport.ErrorResponse
+	return errors.As(err, &apiErr) && apiErr.Response != nil && apiErr.Response.StatusCode == http.StatusNotFound
+}
+
+// dciError reports a failed action on one DCI, such as "get DCI". It adds a
+// hint to the error, prints the error, and returns it for the caller to return.
+func dciError(action, uid string, err error, noColor bool) error {
+	err = wrapDCIError(uid, err)
 	output.PrintError("Failed to %s: %v", noColor, action, err)
 	return fmt.Errorf("failed to %s: %w", action, err)
 }

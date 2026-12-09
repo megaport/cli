@@ -14,6 +14,7 @@ func TestPrintDCIList(t *testing.T) {
 	dcis := []*megaport.SolutionSummary{
 		{UID: "dci-1", Name: "Sydney to Melbourne", ContractTermMonths: 12, Active: true, ServiceLevelReference: "PO-1"},
 		{UID: "dci-2", Name: "London to Paris", ContractTermMonths: 36, Active: true, Locked: true},
+		{UID: "dci-3", Name: "No Term"},
 	}
 
 	t.Run("table", func(t *testing.T) {
@@ -31,9 +32,13 @@ func TestPrintDCIList(t *testing.T) {
 		})
 		var got []map[string]interface{}
 		require.NoError(t, json.Unmarshal([]byte(out), &got))
-		require.Len(t, got, 2)
+		require.Len(t, got, 3)
 		assert.Equal(t, "dci-1", got[0]["uid"])
 		assert.Equal(t, float64(12), got[0]["term"])
+		// No term from the API is null, as in `dci get`, not 0.
+		value, present := got[2]["term"]
+		assert.True(t, present, "term must be in the JSON")
+		assert.Nil(t, value, "term must be null")
 		assert.Equal(t, "PO-1", got[0]["service_level_reference"])
 		assert.Equal(t, true, got[1]["locked"])
 	})
@@ -72,8 +77,10 @@ func TestToDCIOutput(t *testing.T) {
 		assert.Equal(t, 24, *out.Term)
 		require.NotNil(t, out.AutoRenew)
 		assert.True(t, *out.AutoRenew)
-		assert.Equal(t, "1500.00", out.MonthlyRate)
-		assert.Equal(t, "USD", out.Currency)
+		require.NotNil(t, out.MonthlyRate)
+		assert.Equal(t, json.Number("1500.00"), *out.MonthlyRate)
+		require.NotNil(t, out.Currency)
+		assert.Equal(t, "USD", *out.Currency)
 		assert.Equal(t, "port-a-uid", out.AEndPortUID)
 		assert.Equal(t, "port-b-uid", out.BEndPortUID)
 		assert.Equal(t, "vxc-uid", out.VXCUID)
@@ -85,8 +92,8 @@ func TestToDCIOutput(t *testing.T) {
 		// nil, not 0 and false: the term and the auto-renew setting are unknown.
 		assert.Nil(t, out.Term)
 		assert.Nil(t, out.AutoRenew)
-		assert.Empty(t, out.MonthlyRate)
-		assert.Empty(t, out.Currency)
+		assert.Nil(t, out.MonthlyRate)
+		assert.Nil(t, out.Currency)
 	})
 
 	t.Run("price without a rate", func(t *testing.T) {
@@ -99,8 +106,9 @@ func TestToDCIOutput(t *testing.T) {
 		assert.Equal(t, 12, *out.Term)
 		require.NotNil(t, out.AutoRenew)
 		assert.False(t, *out.AutoRenew)
-		assert.Empty(t, out.MonthlyRate)
-		assert.Equal(t, "USD", out.Currency)
+		assert.Nil(t, out.MonthlyRate)
+		require.NotNil(t, out.Currency)
+		assert.Equal(t, "USD", *out.Currency)
 	})
 
 	t.Run("DCI without members", func(t *testing.T) {
@@ -144,8 +152,8 @@ func TestPrintDCI_JSON(t *testing.T) {
 	assert.Equal(t, "PO-1234", got[0]["service_level_reference"])
 }
 
-// Without the billable, JSON shows null for the term and the auto-renew
-// setting, and the table and CSV leave them blank.
+// Without the billable, JSON shows null for the term, the auto-renew setting,
+// the monthly rate, and the currency. The table and CSV leave them blank.
 func TestPrintDCI_WithoutBillable(t *testing.T) {
 	t.Run("JSON", func(t *testing.T) {
 		out := output.CaptureOutput(func() {
@@ -154,13 +162,11 @@ func TestPrintDCI_WithoutBillable(t *testing.T) {
 		var got []map[string]interface{}
 		require.NoError(t, json.Unmarshal([]byte(out), &got))
 		require.Len(t, got, 1)
-		for _, key := range []string{"term", "auto_renew"} {
+		for _, key := range []string{"term", "auto_renew", "monthly_rate", "currency"} {
 			value, present := got[0][key]
 			assert.True(t, present, "%s must be in the JSON", key)
 			assert.Nil(t, value, "%s must be null", key)
 		}
-		assert.Equal(t, "", got[0]["monthly_rate"])
-		assert.Equal(t, "", got[0]["currency"])
 	})
 
 	t.Run("CSV", func(t *testing.T) {

@@ -6,7 +6,7 @@ List all DCIs
 
 List all DCIs of your company in the Megaport API.
 
-This command shows the UID, name, term, lock state, and service level reference of each DCI. By default, only active DCIs are shown.
+This command shows the UID, name, term, active state, lock state, and service level reference of each DCI. By default, only active DCIs are shown.
 
 ### Optional Fields
   - `include-inactive`: Include cancelled DCIs
