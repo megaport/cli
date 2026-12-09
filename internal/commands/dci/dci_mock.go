@@ -46,7 +46,7 @@ type MockSolutionService struct {
 
 var _ megaport.SolutionService = (*MockSolutionService)(nil)
 
-func (m *MockSolutionService) BuyDCI(ctx context.Context, req *megaport.BuyDCIRequest) (*megaport.BuyDCIResponse, error) {
+func (m *MockSolutionService) BuyDCI(_ context.Context, req *megaport.BuyDCIRequest) (*megaport.BuyDCIResponse, error) {
 	m.CapturedBuyRequest = req
 	m.MutationCallCount++
 	if m.BuyDCIErr != nil {
@@ -55,7 +55,7 @@ func (m *MockSolutionService) BuyDCI(ctx context.Context, req *megaport.BuyDCIRe
 	return m.BuyDCIResult, nil
 }
 
-func (m *MockSolutionService) ListSolutions(ctx context.Context, req *megaport.ListSolutionsRequest) ([]*megaport.SolutionSummary, error) {
+func (m *MockSolutionService) ListSolutions(_ context.Context, req *megaport.ListSolutionsRequest) ([]*megaport.SolutionSummary, error) {
 	m.CapturedListRequest = req
 	if m.ListSolutionsErr != nil {
 		return nil, m.ListSolutionsErr
@@ -63,7 +63,7 @@ func (m *MockSolutionService) ListSolutions(ctx context.Context, req *megaport.L
 	return m.ListSolutionsResult, nil
 }
 
-func (m *MockSolutionService) GetSolution(ctx context.Context, solutionUID string) (*megaport.Solution, error) {
+func (m *MockSolutionService) GetSolution(_ context.Context, solutionUID string) (*megaport.Solution, error) {
 	m.GetSolutionCallCount++
 	if m.GetSolutionErr != nil {
 		return nil, m.GetSolutionErr
@@ -87,7 +87,7 @@ func (m *MockSolutionService) GetSolution(ctx context.Context, solutionUID strin
 	}, nil
 }
 
-func (m *MockSolutionService) GetSolutionBillable(ctx context.Context, solutionUID string) (*megaport.SolutionBillable, error) {
+func (m *MockSolutionService) GetSolutionBillable(_ context.Context, solutionUID string) (*megaport.SolutionBillable, error) {
 	m.BillableCallCounter++
 	if m.GetSolutionBillableErr != nil {
 		return nil, m.GetSolutionBillableErr
@@ -95,13 +95,13 @@ func (m *MockSolutionService) GetSolutionBillable(ctx context.Context, solutionU
 	return m.GetSolutionBillableResult, nil
 }
 
-func (m *MockSolutionService) UpdateSolution(ctx context.Context, req *megaport.UpdateSolutionRequest) error {
+func (m *MockSolutionService) UpdateSolution(_ context.Context, req *megaport.UpdateSolutionRequest) error {
 	m.CapturedUpdateRequest = req
 	m.MutationCallCount++
 	return m.UpdateSolutionErr
 }
 
-func (m *MockSolutionService) GetSolutionCancellationCharges(ctx context.Context, solutionUID string) (*megaport.SolutionCancellationCharges, error) {
+func (m *MockSolutionService) GetSolutionCancellationCharges(_ context.Context, solutionUID string) (*megaport.SolutionCancellationCharges, error) {
 	m.CancellationChargesCallCount++
 	if m.CancellationChargesErr != nil {
 		return nil, m.CancellationChargesErr
@@ -109,19 +109,19 @@ func (m *MockSolutionService) GetSolutionCancellationCharges(ctx context.Context
 	return m.CancellationChargesResult, nil
 }
 
-func (m *MockSolutionService) CancelSolution(ctx context.Context, req *megaport.CancelSolutionRequest) error {
+func (m *MockSolutionService) CancelSolution(_ context.Context, req *megaport.CancelSolutionRequest) error {
 	m.CapturedCancelRequest = req
 	m.MutationCallCount++
 	return m.CancelSolutionErr
 }
 
-func (m *MockSolutionService) LockSolution(ctx context.Context, solutionUID string) error {
+func (m *MockSolutionService) LockSolution(_ context.Context, solutionUID string) error {
 	m.CapturedLockUID = solutionUID
 	m.MutationCallCount++
 	return m.LockSolutionErr
 }
 
-func (m *MockSolutionService) UnlockSolution(ctx context.Context, solutionUID string) error {
+func (m *MockSolutionService) UnlockSolution(_ context.Context, solutionUID string) error {
 	m.CapturedUnlockUID = solutionUID
 	m.MutationCallCount++
 	return m.UnlockSolutionErr

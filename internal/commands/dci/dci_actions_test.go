@@ -1,7 +1,6 @@
 package dci
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -390,7 +389,7 @@ func TestGetDCIHelper(t *testing.T) {
 				ForceNilGetSolution: tt.solution == nil,
 			}}
 
-			dci, err := getDCI(context.Background(), client, testDCIUID)
+			dci, err := getDCI(t.Context(), client, testDCIUID)
 			if tt.expectedError != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.expectedError)
