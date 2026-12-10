@@ -2,7 +2,7 @@ package clients
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"testing"
 	"time"
 
@@ -36,15 +36,19 @@ func TestLogin_Success(t *testing.T) {
 }
 
 func TestLogin_LoginError(t *testing.T) {
+	authErr := errors.New("auth failed")
+	var capturedCtx context.Context
 	login := func(ctx context.Context) (*megaport.Client, error) {
-		return nil, fmt.Errorf("auth failed")
+		capturedCtx = ctx
+		return nil, authErr
 	}
 
 	ctx, cancel, client, err := Login(newLoginTestCmd(), WithLoginFunc(login))
 
-	assert.Error(t, err)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, authErr)
 	assert.Contains(t, err.Error(), "failed to log in")
-	assert.Contains(t, err.Error(), "auth failed")
+	assert.ErrorIs(t, capturedCtx.Err(), context.Canceled)
 	assert.Nil(t, ctx)
 	assert.Nil(t, cancel)
 	assert.Nil(t, client)
@@ -53,11 +57,15 @@ func TestLogin_LoginError(t *testing.T) {
 func TestLogin_Timeout(t *testing.T) {
 	tests := []struct {
 		name string
+		flag string // value for --timeout; empty means the flag is not set
 		opts []LoginOption
 		want time.Duration
 	}{
 		{name: "default timeout", want: utils.DefaultRequestTimeout},
 		{name: "custom timeout", opts: []LoginOption{WithTimeout(5 * time.Second)}, want: 5 * time.Second},
+		{name: "flag overrides default timeout", flag: "2m", want: 2 * time.Minute},
+		{name: "flag overrides custom timeout", flag: "2m", opts: []LoginOption{WithTimeout(5 * time.Second)}, want: 2 * time.Minute},
+		{name: "zero flag uses custom timeout", flag: "0s", opts: []LoginOption{WithTimeout(5 * time.Second)}, want: 5 * time.Second},
 	}
 
 	for _, tt := range tests {
@@ -68,13 +76,18 @@ func TestLogin_Timeout(t *testing.T) {
 				return &megaport.Client{}, nil
 			}
 
+			cmd := newLoginTestCmd()
+			if tt.flag != "" {
+				require.NoError(t, cmd.Flags().Set("timeout", tt.flag))
+			}
+
 			opts := append([]LoginOption{WithLoginFunc(login)}, tt.opts...)
-			_, cancel, _, err := Login(newLoginTestCmd(), opts...)
+			_, cancel, _, err := Login(cmd, opts...)
 			require.NoError(t, err)
 			defer cancel()
 
 			deadline, ok := capturedCtx.Deadline()
-			assert.True(t, ok)
+			require.True(t, ok)
 			assert.WithinDuration(t, time.Now().Add(tt.want), deadline, time.Second)
 		})
 	}
