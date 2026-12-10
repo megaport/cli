@@ -39,12 +39,14 @@ func WatchResource(
 		return fmt.Errorf("--interval must be greater than 0")
 	}
 
-	ctx, cancel, client, err := LoginClient(cmd, DefaultWatchTimeout, login)
+	ctx, cancel := ContextFromCmdWithDefault(cmd, DefaultWatchTimeout)
+	defer cancel()
+	client, err := login(ctx)
 	if err != nil {
+		err = fmt.Errorf("failed to log in: %w", err)
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
 	}
-	defer cancel()
 
 	cfg := WatchConfig{
 		Interval:     interval,

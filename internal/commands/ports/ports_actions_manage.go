@@ -3,9 +3,9 @@ package ports
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/megaport/megaport-cli/internal/base/output"
+	"github.com/megaport/megaport-cli/internal/clients"
 	"github.com/megaport/megaport-cli/internal/commands/config"
 	"github.com/megaport/megaport-cli/internal/utils"
 	"github.com/megaport/megaport-cli/internal/validation"
@@ -191,7 +191,7 @@ func LockPort(cmd *cobra.Command, args []string, noColor bool) error {
 	portUID := args[0]
 	formattedUID := output.FormatUID(portUID, noColor)
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -227,7 +227,7 @@ func UnlockPort(cmd *cobra.Command, args []string, noColor bool) error {
 	portUID := args[0]
 	formattedUID := output.FormatUID(portUID, noColor)
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err

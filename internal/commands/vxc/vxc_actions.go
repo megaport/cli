@@ -10,6 +10,7 @@ import (
 	"github.com/megaport/megaport-cli/internal/base/cmdbuilder"
 	"github.com/megaport/megaport-cli/internal/base/exitcodes"
 	"github.com/megaport/megaport-cli/internal/base/output"
+	"github.com/megaport/megaport-cli/internal/clients"
 	"github.com/megaport/megaport-cli/internal/commands/config"
 	"github.com/megaport/megaport-cli/internal/utils"
 	megaport "github.com/megaport/megaportgo"
@@ -55,7 +56,7 @@ func exportVXCConfig(vxc *megaport.VXC) map[string]interface{} {
 func ListVXCs(cmd *cobra.Command, args []string, noColor bool, outputFormat string) error {
 	output.SetOutputFormat(outputFormat)
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -157,7 +158,7 @@ func GetVXC(cmd *cobra.Command, args []string, noColor bool, outputFormat string
 		return watchGetVXC(cmd, args, noColor, outputFormat)
 	}
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -264,7 +265,7 @@ func buildVXCRequest(cmd *cobra.Command, ctx context.Context, client *megaport.C
 }
 
 func BuyVXC(cmd *cobra.Command, args []string, noColor bool) error {
-	ctx, cancel, client, err := utils.LoginClient(cmd, utils.DefaultMutationTimeout, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd, clients.WithTimeout(utils.DefaultMutationTimeout))
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -373,7 +374,7 @@ func waitForVXCProvision(ctx context.Context, client *megaport.Client, name, uid
 }
 
 func ValidateVXC(cmd *cobra.Command, args []string, noColor bool) error {
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -584,7 +585,7 @@ func GetVXCStatus(cmd *cobra.Command, args []string, noColor bool, outputFormat 
 		return watchVXCStatus(cmd, args, noColor, outputFormat)
 	}
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err

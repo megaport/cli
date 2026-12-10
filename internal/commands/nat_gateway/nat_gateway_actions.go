@@ -8,6 +8,7 @@ import (
 
 	"github.com/megaport/megaport-cli/internal/base/exitcodes"
 	"github.com/megaport/megaport-cli/internal/base/output"
+	"github.com/megaport/megaport-cli/internal/clients"
 	"github.com/megaport/megaport-cli/internal/commands/config"
 	"github.com/megaport/megaport-cli/internal/utils"
 	"github.com/megaport/megaport-cli/internal/validation"
@@ -144,7 +145,7 @@ func GetNATGateway(cmd *cobra.Command, args []string, noColor bool, outputFormat
 		return watchGetNATGateway(cmd, args, noColor, outputFormat)
 	}
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -200,7 +201,7 @@ func watchGetNATGateway(cmd *cobra.Command, args []string, noColor bool, outputF
 func ListNATGateways(cmd *cobra.Command, args []string, noColor bool, outputFormat string) error {
 	output.SetOutputFormat(outputFormat)
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -386,7 +387,7 @@ func mergeUpdateDefaults(req *megaport.UpdateNATGatewayRequest, original *megapo
 
 // DeleteNATGateway handles the nat-gateway delete command.
 func DeleteNATGateway(cmd *cobra.Command, args []string, noColor bool) error {
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -424,7 +425,7 @@ func DeleteNATGateway(cmd *cobra.Command, args []string, noColor bool) error {
 func ListNATGatewaySessions(cmd *cobra.Command, args []string, noColor bool, outputFormat string) error {
 	output.SetOutputFormat(outputFormat)
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -454,7 +455,7 @@ func ListNATGatewaySessions(cmd *cobra.Command, args []string, noColor bool, out
 func ValidateNATGateway(cmd *cobra.Command, args []string, noColor bool, outputFormat string) error {
 	output.SetOutputFormat(outputFormat)
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -534,7 +535,7 @@ func BuyNATGateway(cmd *cobra.Command, args []string, noColor bool) error {
 func GetNATGatewayTelemetry(cmd *cobra.Command, args []string, noColor bool, outputFormat string) error {
 	output.SetOutputFormat(outputFormat)
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err

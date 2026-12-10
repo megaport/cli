@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
-	"time"
 
 	"github.com/megaport/megaport-cli/internal/base/exitcodes"
 	"github.com/megaport/megaport-cli/internal/base/output"
+	"github.com/megaport/megaport-cli/internal/clients"
 	"github.com/megaport/megaport-cli/internal/commands/config"
 	"github.com/megaport/megaport-cli/internal/utils"
 	megaport "github.com/megaport/megaportgo"
@@ -331,7 +331,7 @@ var listPortsFunc = func(ctx context.Context, client *megaport.Client) ([]*megap
 
 func ListPorts(cmd *cobra.Command, args []string, noColor bool, outputFormat string) error {
 	output.SetOutputFormat(outputFormat)
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -390,7 +390,7 @@ func GetPort(cmd *cobra.Command, args []string, noColor bool, outputFormat strin
 		return watchGetPort(cmd, args, noColor, outputFormat)
 	}
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -459,7 +459,7 @@ func GetPortStatus(cmd *cobra.Command, args []string, noColor bool, outputFormat
 		return watchPortStatus(cmd, args, noColor, outputFormat)
 	}
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
