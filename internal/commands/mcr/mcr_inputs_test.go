@@ -329,7 +329,7 @@ func TestProcessFlagUpdateMCRInput_CostCentre(t *testing.T) {
 		require.NoError(t, cmd.Flags().Set("cost-centre", "Finance"))
 		req, err := processFlagUpdateMCRInput(cmd, "mcr-123")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo("Finance"), req.CostCentre)
+		assert.Equal(t, new("Finance"), req.CostCentre)
 	})
 
 	t.Run("explicit empty cost centre is a pointer to empty string", func(t *testing.T) {
@@ -338,7 +338,7 @@ func TestProcessFlagUpdateMCRInput_CostCentre(t *testing.T) {
 		require.NoError(t, cmd.Flags().Set("cost-centre", ""))
 		req, err := processFlagUpdateMCRInput(cmd, "mcr-123")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
+		assert.Equal(t, new(""), req.CostCentre)
 	})
 }
 
@@ -352,25 +352,25 @@ func TestProcessJSONUpdateMCRInput_CostCentre(t *testing.T) {
 	t.Run("explicit cost centre is a pointer to the value", func(t *testing.T) {
 		req, err := processJSONUpdateMCRInput(`{"name":"new-name","costCentre":"Finance"}`, "")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo("Finance"), req.CostCentre)
+		assert.Equal(t, new("Finance"), req.CostCentre)
 	})
 
 	t.Run("explicit empty cost centre is a pointer to empty string", func(t *testing.T) {
 		req, err := processJSONUpdateMCRInput(`{"name":"new-name","costCentre":""}`, "")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
+		assert.Equal(t, new(""), req.CostCentre)
 	})
 
 	t.Run("cost centre as sole field is a pointer to empty string", func(t *testing.T) {
 		req, err := processJSONUpdateMCRInput(`{"costCentre":""}`, "")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
+		assert.Equal(t, new(""), req.CostCentre)
 	})
 
 	t.Run("null cost centre is rejected", func(t *testing.T) {
 		_, err := processJSONUpdateMCRInput(`{"name":"new-name","costCentre":null}`, "")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "invalid cost centre: null value")
+		assert.Contains(t, err.Error(), `use "" to clear it, or omit the key to keep it`)
 	})
 }
 

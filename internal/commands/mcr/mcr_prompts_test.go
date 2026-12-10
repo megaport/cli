@@ -165,7 +165,7 @@ func TestPromptForUpdateMCRDetails_Success(t *testing.T) {
 	req, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.NoError(t, err)
 	assert.Equal(t, "Updated MCR", req.Name)
-	assert.Equal(t, megaport.PtrTo("IT-New"), req.CostCentre)
+	assert.Equal(t, new("IT-New"), req.CostCentre)
 	assert.NotNil(t, req.MarketplaceVisibility)
 	assert.True(t, *req.MarketplaceVisibility)
 	assert.NotNil(t, req.ContractTermMonths)

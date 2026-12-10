@@ -343,7 +343,7 @@ func TestUpdateMCR_CostCentreOverrideAndClear(t *testing.T) {
 		{
 			name:     "explicit cost centre overrides current",
 			setFlags: func(c *cobra.Command) { require.NoError(t, c.Flags().Set("cost-centre", "Finance")) },
-			expected: megaport.PtrTo("Finance"),
+			expected: new("Finance"),
 		},
 		{
 			name: "explicit empty cost centre clears it",
@@ -351,7 +351,7 @@ func TestUpdateMCR_CostCentreOverrideAndClear(t *testing.T) {
 				require.NoError(t, c.Flags().Set("name", "Renamed"))
 				require.NoError(t, c.Flags().Set("cost-centre", ""))
 			},
-			expected: megaport.PtrTo(""),
+			expected: new(""),
 		},
 	}
 

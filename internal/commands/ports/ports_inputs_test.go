@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/megaport/megaport-cli/internal/validation"
-	megaport "github.com/megaport/megaportgo"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -489,7 +488,7 @@ func TestProcessFlagUpdatePortInput_CostCentre(t *testing.T) {
 		require.NoError(t, cmd.Flags().Set("cost-centre", "Finance"))
 		req, err := processFlagUpdatePortInput(cmd, "port-uid-123")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo("Finance"), req.CostCentre)
+		assert.Equal(t, new("Finance"), req.CostCentre)
 	})
 
 	t.Run("explicit empty cost centre sets a pointer to empty string", func(t *testing.T) {
@@ -498,7 +497,7 @@ func TestProcessFlagUpdatePortInput_CostCentre(t *testing.T) {
 		require.NoError(t, cmd.Flags().Set("cost-centre", ""))
 		req, err := processFlagUpdatePortInput(cmd, "port-uid-123")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
+		assert.Equal(t, new(""), req.CostCentre)
 	})
 }
 
@@ -512,24 +511,24 @@ func TestProcessJSONUpdatePortInput_CostCentre(t *testing.T) {
 	t.Run("explicit cost centre sets a pointer", func(t *testing.T) {
 		req, err := processJSONUpdatePortInput(`{"name":"new-name","costCentre":"Finance"}`, "")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo("Finance"), req.CostCentre)
+		assert.Equal(t, new("Finance"), req.CostCentre)
 	})
 
 	t.Run("explicit empty cost centre sets a pointer to empty string", func(t *testing.T) {
 		req, err := processJSONUpdatePortInput(`{"name":"new-name","costCentre":""}`, "")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
+		assert.Equal(t, new(""), req.CostCentre)
 	})
 
 	t.Run("empty cost centre as sole field is valid", func(t *testing.T) {
 		req, err := processJSONUpdatePortInput(`{"costCentre":""}`, "")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
+		assert.Equal(t, new(""), req.CostCentre)
 	})
 
 	t.Run("null cost centre is rejected", func(t *testing.T) {
 		_, err := processJSONUpdatePortInput(`{"name":"new-name","costCentre":null}`, "")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "invalid cost centre: null value")
+		assert.Contains(t, err.Error(), `use "" to clear it, or omit the key to keep it`)
 	})
 }

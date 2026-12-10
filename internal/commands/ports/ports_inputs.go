@@ -67,8 +67,8 @@ func processJSONUpdatePortInput(jsonStr, jsonFile string) (*megaport.ModifyPortR
 		return nil, fmt.Errorf("failed to parse JSON: %w", err)
 	}
 
-	if _, provided := jsonMap["costCentre"]; provided && req.CostCentre == nil {
-		return nil, fmt.Errorf("invalid cost centre: null value")
+	if err := utils.RejectNullCostCentre(jsonMap); err != nil {
+		return nil, err
 	}
 
 	if req.ContractTermMonths != nil {

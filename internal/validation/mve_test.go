@@ -420,7 +420,7 @@ func TestValidateUpdateMVERequest(t *testing.T) {
 			name: "Valid clear-only cost centre update",
 			req: &megaport.ModifyMVERequest{
 				MVEID:      "mve-uid-123",
-				CostCentre: megaport.PtrTo(""),
+				CostCentre: new(""),
 			},
 			wantErr: false,
 		},

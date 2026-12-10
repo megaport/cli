@@ -644,7 +644,7 @@ func TestProcessFlagUpdateMVEInput_CostCentre(t *testing.T) {
 		require.NoError(t, cmd.Flags().Set("cost-centre", "CC-1"))
 		req, err := processFlagUpdateMVEInput(cmd, "mve-123")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo("CC-1"), req.CostCentre)
+		assert.Equal(t, new("CC-1"), req.CostCentre)
 	})
 
 	t.Run("flag set to empty sets a pointer to empty", func(t *testing.T) {
@@ -652,7 +652,7 @@ func TestProcessFlagUpdateMVEInput_CostCentre(t *testing.T) {
 		require.NoError(t, cmd.Flags().Set("cost-centre", ""))
 		req, err := processFlagUpdateMVEInput(cmd, "mve-123")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
+		assert.Equal(t, new(""), req.CostCentre)
 	})
 }
 
@@ -666,13 +666,13 @@ func TestProcessJSONUpdateMVEInput_CostCentre(t *testing.T) {
 	t.Run("key present with value sets the pointer", func(t *testing.T) {
 		req, err := processJSONUpdateMVEInput(`{"costCentre":"CC-1"}`, "", "mve-123")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo("CC-1"), req.CostCentre)
+		assert.Equal(t, new("CC-1"), req.CostCentre)
 	})
 
 	t.Run("key present but empty sets a pointer to empty", func(t *testing.T) {
 		req, err := processJSONUpdateMVEInput(`{"costCentre":""}`, "", "mve-123")
 		require.NoError(t, err)
-		assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
+		assert.Equal(t, new(""), req.CostCentre)
 	})
 }
 

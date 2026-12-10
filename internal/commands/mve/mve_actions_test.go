@@ -351,7 +351,7 @@ func TestUpdateMVE(t *testing.T) {
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
 				assert.Equal(t, "mve-123", req.MVEID)
 				assert.Equal(t, "Updated MVE", req.Name)
-				assert.Equal(t, megaport.PtrTo("New Cost Centre"), req.CostCentre)
+				assert.Equal(t, new("New Cost Centre"), req.CostCentre)
 				assert.NotNil(t, req.ContractTermMonths)
 				assert.Equal(t, 24, *req.ContractTermMonths)
 				assert.True(t, req.WaitForUpdate)
@@ -374,7 +374,7 @@ func TestUpdateMVE(t *testing.T) {
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
 				assert.Equal(t, "mve-123", req.MVEID)
 				assert.Equal(t, "Flag Updated MVE", req.Name)
-				assert.Equal(t, megaport.PtrTo("Flag Cost Centre"), req.CostCentre)
+				assert.Equal(t, new("Flag Cost Centre"), req.CostCentre)
 				assert.NotNil(t, req.ContractTermMonths)
 				assert.Equal(t, 36, *req.ContractTermMonths)
 				assert.True(t, req.WaitForUpdate)
@@ -399,7 +399,7 @@ func TestUpdateMVE(t *testing.T) {
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
 				assert.Equal(t, "mve-123", req.MVEID)
 				assert.Equal(t, "JSON Updated MVE", req.Name)
-				assert.Equal(t, megaport.PtrTo("JSON Cost Centre"), req.CostCentre)
+				assert.Equal(t, new("JSON Cost Centre"), req.CostCentre)
 				assert.NotNil(t, req.ContractTermMonths)
 				assert.Equal(t, 12, *req.ContractTermMonths)
 				assert.True(t, req.WaitForUpdate)
@@ -433,7 +433,7 @@ func TestUpdateMVE(t *testing.T) {
 			},
 			expectedOutput: "MVE updated mve-123",
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
-				assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
+				assert.Equal(t, new(""), req.CostCentre)
 			},
 		},
 		{
@@ -464,7 +464,7 @@ func TestUpdateMVE(t *testing.T) {
 			},
 			expectedOutput: "MVE updated mve-123",
 			validateRequest: func(t *testing.T, req *megaport.ModifyMVERequest) {
-				assert.Equal(t, megaport.PtrTo(""), req.CostCentre)
+				assert.Equal(t, new(""), req.CostCentre)
 			},
 		},
 		{

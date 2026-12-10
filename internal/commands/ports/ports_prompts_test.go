@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/megaport/megaport-cli/internal/utils"
-	megaport "github.com/megaport/megaportgo"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -195,7 +194,7 @@ func TestPromptForUpdatePortDetails_Success(t *testing.T) {
 	req, err := promptForUpdatePortDetails("port-123", true)
 	assert.NoError(t, err)
 	assert.Equal(t, "Updated Name", req.Name)
-	assert.Equal(t, megaport.PtrTo("IT-Updated"), req.CostCentre)
+	assert.Equal(t, new("IT-Updated"), req.CostCentre)
 	assert.Equal(t, "port-123", req.PortID)
 }
 

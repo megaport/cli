@@ -163,8 +163,8 @@ func processJSONUpdateMCRInput(jsonStr, jsonFile string) (*megaport.ModifyMCRReq
 		return nil, fmt.Errorf("name cannot be empty if provided")
 	}
 
-	if _, provided := jsonMap["costCentre"]; provided && req.CostCentre == nil {
-		return nil, fmt.Errorf("invalid cost centre: null value")
+	if err := utils.RejectNullCostCentre(jsonMap); err != nil {
+		return nil, err
 	}
 
 	if term, provided := jsonMap["contractTermMonths"]; provided {
