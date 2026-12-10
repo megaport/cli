@@ -2,9 +2,9 @@ package managed_account
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/megaport/megaport-cli/internal/base/output"
+	"github.com/megaport/megaport-cli/internal/clients"
 	"github.com/megaport/megaport-cli/internal/commands/config"
 	"github.com/megaport/megaport-cli/internal/utils"
 	megaport "github.com/megaport/megaportgo"
@@ -13,7 +13,7 @@ import (
 
 func ListManagedAccounts(cmd *cobra.Command, args []string, noColor bool, outputFormat string) error {
 	output.SetOutputFormat(outputFormat)
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -44,7 +44,7 @@ func ListManagedAccounts(cmd *cobra.Command, args []string, noColor bool, output
 
 func GetManagedAccount(cmd *cobra.Command, args []string, noColor bool, outputFormat string) error {
 	output.SetOutputFormat(outputFormat)
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err

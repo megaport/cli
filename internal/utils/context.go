@@ -9,6 +9,9 @@ import (
 )
 
 const (
+	// DefaultRequestTimeout is the default context timeout for standard API requests.
+	DefaultRequestTimeout = 90 * time.Second
+
 	// DefaultProvisionTimeout is the default wait time for provisioning operations
 	// (buy, update commands that wait for the resource to become ready).
 	DefaultProvisionTimeout = 10 * time.Minute
@@ -26,7 +29,7 @@ const (
 // ContextFromCmd creates a context with timeout from the command's --timeout flag.
 // If no timeout flag is set or the duration is zero or negative, defaults to 90 seconds.
 func ContextFromCmd(cmd *cobra.Command) (context.Context, context.CancelFunc) {
-	return ContextFromCmdWithDefault(cmd, 90*time.Second)
+	return ContextFromCmdWithDefault(cmd, DefaultRequestTimeout)
 }
 
 // ContextFromCmdWithDefault creates a context with timeout from the command's

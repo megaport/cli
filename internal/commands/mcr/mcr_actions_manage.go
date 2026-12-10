@@ -3,9 +3,9 @@ package mcr
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/megaport/megaport-cli/internal/base/output"
+	"github.com/megaport/megaport-cli/internal/clients"
 	"github.com/megaport/megaport-cli/internal/commands/config"
 	"github.com/megaport/megaport-cli/internal/utils"
 	megaport "github.com/megaport/megaportgo"
@@ -13,7 +13,7 @@ import (
 )
 
 func DeleteMCR(cmd *cobra.Command, args []string, noColor bool) error {
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -69,7 +69,7 @@ func DeleteMCR(cmd *cobra.Command, args []string, noColor bool) error {
 }
 
 func LockMCR(cmd *cobra.Command, args []string, noColor bool) error {
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -93,7 +93,7 @@ func LockMCR(cmd *cobra.Command, args []string, noColor bool) error {
 }
 
 func UnlockMCR(cmd *cobra.Command, args []string, noColor bool) error {
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -160,7 +160,7 @@ func GetMCRStatus(cmd *cobra.Command, args []string, noColor bool, outputFormat 
 		return watchMCRStatus(cmd, args, noColor, outputFormat)
 	}
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err

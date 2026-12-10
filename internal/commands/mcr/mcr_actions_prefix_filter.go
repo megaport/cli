@@ -3,9 +3,9 @@ package mcr
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/megaport/megaport-cli/internal/base/output"
+	"github.com/megaport/megaport-cli/internal/clients"
 	"github.com/megaport/megaport-cli/internal/commands/config"
 	"github.com/megaport/megaport-cli/internal/utils"
 	"github.com/megaport/megaport-cli/internal/validation"
@@ -105,7 +105,7 @@ func UpdateMCRPrefixFilterList(cmd *cobra.Command, args []string, noColor bool) 
 	}
 
 	// Login once — the client is reused for both prompts and the API mutation.
-	_, loginCancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	_, loginCancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -170,7 +170,7 @@ func ListMCRPrefixFilterLists(cmd *cobra.Command, args []string, noColor bool, o
 	// Set output format for proper JSON mode handling
 	output.SetOutputFormat(outputFormat)
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -200,7 +200,7 @@ func GetMCRPrefixFilterList(cmd *cobra.Command, args []string, noColor bool, out
 	// Set output format for proper JSON mode handling
 	output.SetOutputFormat(outputFormat)
 
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
@@ -236,7 +236,7 @@ func GetMCRPrefixFilterList(cmd *cobra.Command, args []string, noColor bool, out
 }
 
 func DeleteMCRPrefixFilterList(cmd *cobra.Command, args []string, noColor bool) error {
-	ctx, cancel, client, err := utils.LoginClient(cmd, 90*time.Second, config.Login)
+	ctx, cancel, client, err := clients.Login(cmd)
 	if err != nil {
 		output.PrintError("Failed to log in: %v", noColor, err)
 		return err
