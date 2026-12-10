@@ -644,8 +644,8 @@ func TestGetMCRPrefixFilterList_AbsentBoundsStayAbsent(t *testing.T) {
 			ID:          1,
 			Description: "Test Prefix Filter List",
 			Entries: []*megaport.MCRPrefixListEntry{
-				{Action: "permit", Prefix: "10.0.0.0/24", Le: megaport.PtrTo(28)},
-				{Action: "permit", Prefix: "10.1.0.0/24", Ge: megaport.PtrTo(26)},
+				{Action: "permit", Prefix: "10.0.0.0/24", Le: new(28)},
+				{Action: "permit", Prefix: "10.1.0.0/24", Ge: new(26)},
 			},
 		},
 	}
