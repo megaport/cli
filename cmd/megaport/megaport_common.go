@@ -9,6 +9,7 @@ import (
 	"github.com/megaport/megaport-cli/internal/commands/billing_market"
 	"github.com/megaport/megaport-cli/internal/commands/completion"
 	"github.com/megaport/megaport-cli/internal/commands/config"
+	"github.com/megaport/megaport-cli/internal/commands/dci"
 	"github.com/megaport/megaport-cli/internal/commands/generate_docs"
 	"github.com/megaport/megaport-cli/internal/commands/ix"
 	"github.com/megaport/megaport-cli/internal/commands/locations"
@@ -52,7 +53,6 @@ var (
 
 // registerModules registers all command modules with the registry
 func registerModules() {
-	// Register all modules
 	moduleRegistry.Register(auth.NewModule())
 	moduleRegistry.Register(version.NewModule())
 	moduleRegistry.Register(ports.NewModule())
@@ -67,6 +67,7 @@ func registerModules() {
 	moduleRegistry.Register(generate_docs.NewModule())
 	moduleRegistry.Register(completion.NewModule())
 	moduleRegistry.Register(ix.NewModule())
+	moduleRegistry.Register(dci.NewModule())
 	moduleRegistry.Register(managed_account.NewModule())
 	moduleRegistry.Register(config.NewModule())
 	moduleRegistry.Register(billing_market.NewModule())

@@ -27,6 +27,10 @@
 | [megaport-cli config update-profile](megaport-cli_config_update-profile.md) | Update an existing profile |
 | [megaport-cli config use-profile](megaport-cli_config_use-profile.md) | Switch to a profile |
 | [megaport-cli config view](megaport-cli_config_view.md) | Display current configuration |
+| [megaport-cli dci](megaport-cli_dci.md) | List and view Data Centre Interconnects (DCIs) in the Megaport API |
+| [megaport-cli dci get](megaport-cli_dci_get.md) | Get details for a single DCI |
+| [megaport-cli dci list](megaport-cli_dci_list.md) | List all DCIs |
+| [megaport-cli dci status](megaport-cli_dci_status.md) | Check the provisioning status of a DCI |
 | [megaport-cli generate-docs](megaport-cli_generate-docs.md) | Generate documentation for the CLI |
 | [megaport-cli ix](megaport-cli_ix.md) | Manage Internet Exchanges (IXs) in the Megaport API |
 | [megaport-cli ix buy](megaport-cli_ix_buy.md) | Buy an IX through the Megaport API |
