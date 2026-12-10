@@ -591,8 +591,8 @@ func TestIntegration_MCRIPv6PrefixFilterLifecycle(t *testing.T) {
 	assert.Equal(t, "IPv6", created.AddressFamily, "address family should be IPv6")
 	assert.Equal(t, "Test IPv6 Prefix Filter List", created.Description)
 	assertPrefixEntries(t, created.Entries, []prefixEntry{
-		{action: "permit", prefix: "2001:db8::/32", ge: megaport.PtrTo(48), le: megaport.PtrTo(64)},
-		{action: "deny", prefix: "2001:db8:abcd::/48", ge: megaport.PtrTo(56), le: megaport.PtrTo(64)},
+		{action: "permit", prefix: "2001:db8::/32", ge: new(48), le: new(64)},
+		{action: "deny", prefix: "2001:db8:abcd::/48", ge: new(56), le: new(64)},
 	})
 
 	// Update the list via the CLI, adding a third IPv6 entry.
@@ -618,9 +618,9 @@ func TestIntegration_MCRIPv6PrefixFilterLifecycle(t *testing.T) {
 	assert.Equal(t, "IPv6", updated.AddressFamily, "address family should remain IPv6")
 	assert.Equal(t, "Test IPv6 Prefix Filter List Updated", updated.Description)
 	assertPrefixEntries(t, updated.Entries, []prefixEntry{
-		{action: "permit", prefix: "2001:db8::/32", ge: megaport.PtrTo(48), le: megaport.PtrTo(64)},
-		{action: "deny", prefix: "2001:db8:abcd::/48", ge: megaport.PtrTo(56), le: megaport.PtrTo(64)},
-		{action: "permit", prefix: "2001:db8:1234::/48", ge: megaport.PtrTo(56), le: megaport.PtrTo(64)},
+		{action: "permit", prefix: "2001:db8::/32", ge: new(48), le: new(64)},
+		{action: "deny", prefix: "2001:db8:abcd::/48", ge: new(56), le: new(64)},
+		{action: "permit", prefix: "2001:db8:1234::/48", ge: new(56), le: new(64)},
 	})
 
 	// Delete via the CLI and assert it is gone via the SDK.

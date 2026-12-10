@@ -397,8 +397,8 @@ func TestPromptPrefixFilterEntry_Success(t *testing.T) {
 	assert.NotNil(t, entry)
 	assert.Equal(t, "192.168.0.0/24", entry.Prefix)
 	assert.Equal(t, "permit", entry.Action)
-	assert.Equal(t, megaport.PtrTo(16), entry.Ge)
-	assert.Equal(t, megaport.PtrTo(24), entry.Le)
+	assert.Equal(t, new(16), entry.Ge)
+	assert.Equal(t, new(24), entry.Le)
 }
 
 func TestPromptPrefixFilterEntry_EmptyPrefix(t *testing.T) {
@@ -444,8 +444,8 @@ func TestPromptPrefixFilterEntry_GeLeBounds(t *testing.T) {
 		wantGe *int
 		wantLe *int
 	}{
-		{"ge 0, blank le", "0", "", megaport.PtrTo(0), nil},
-		{"blank ge, le 0", "", "0", nil, megaport.PtrTo(0)},
+		{"ge 0, blank le", "0", "", new(0), nil},
+		{"blank ge, le 0", "", "0", nil, new(0)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -602,7 +602,7 @@ func TestPromptUpdateExistingEntries_KeepUnmodified(t *testing.T) {
 	defer func() { utils.SetResourcePrompt(originalPrompt) }()
 
 	current := []*megaport.MCRPrefixListEntry{
-		{Prefix: "10.0.0.0/8", Action: "permit", Ge: megaport.PtrTo(16), Le: megaport.PtrTo(24)},
+		{Prefix: "10.0.0.0/8", Action: "permit", Ge: new(16), Le: new(24)},
 	}
 
 	// keep=yes, modify=no
@@ -619,7 +619,7 @@ func TestPromptUpdateExistingEntries_ModifyEntry(t *testing.T) {
 	defer func() { utils.SetResourcePrompt(originalPrompt) }()
 
 	current := []*megaport.MCRPrefixListEntry{
-		{Prefix: "10.0.0.0/8", Action: "permit", Ge: megaport.PtrTo(16), Le: megaport.PtrTo(24)},
+		{Prefix: "10.0.0.0/8", Action: "permit", Ge: new(16), Le: new(24)},
 	}
 
 	// keep=yes, modify=yes, new prefix, new action, new ge, new le
@@ -632,8 +632,8 @@ func TestPromptUpdateExistingEntries_ModifyEntry(t *testing.T) {
 	assert.Len(t, entries, 1)
 	assert.Equal(t, "192.168.0.0/16", entries[0].Prefix)
 	assert.Equal(t, "deny", entries[0].Action)
-	assert.Equal(t, megaport.PtrTo(20), entries[0].Ge)
-	assert.Equal(t, megaport.PtrTo(28), entries[0].Le)
+	assert.Equal(t, new(20), entries[0].Ge)
+	assert.Equal(t, new(28), entries[0].Le)
 }
 
 func TestPromptUpdateExistingEntries_UnsetBound(t *testing.T) {
@@ -641,8 +641,8 @@ func TestPromptUpdateExistingEntries_UnsetBound(t *testing.T) {
 	defer func() { utils.SetResourcePrompt(originalPrompt) }()
 
 	current := []*megaport.MCRPrefixListEntry{
-		{Prefix: "10.0.0.0/24", Action: "permit", Le: megaport.PtrTo(28)},
-		{Prefix: "10.1.0.0/24", Action: "permit", Ge: megaport.PtrTo(26)},
+		{Prefix: "10.0.0.0/24", Action: "permit", Le: new(28)},
+		{Prefix: "10.1.0.0/24", Action: "permit", Ge: new(26)},
 	}
 
 	// For each entry: keep=yes, modify=yes, then keep prefix, action, ge, and le.
@@ -665,8 +665,8 @@ func TestPromptUpdateExistingEntries_UnsetBound(t *testing.T) {
 	assert.Contains(t, prompts[11], "(current: unset, blank keeps it)")
 	require.Len(t, entries, 2)
 	assert.Nil(t, entries[0].Ge)
-	assert.Equal(t, megaport.PtrTo(28), entries[0].Le)
-	assert.Equal(t, megaport.PtrTo(26), entries[1].Ge)
+	assert.Equal(t, new(28), entries[0].Le)
+	assert.Equal(t, new(26), entries[1].Ge)
 	assert.Nil(t, entries[1].Le)
 }
 
@@ -675,7 +675,7 @@ func TestPromptUpdateExistingEntries_ZeroBound(t *testing.T) {
 	defer func() { utils.SetResourcePrompt(originalPrompt) }()
 
 	current := []*megaport.MCRPrefixListEntry{
-		{Prefix: "0.0.0.0/0", Action: "permit", Ge: megaport.PtrTo(8), Le: megaport.PtrTo(16)},
+		{Prefix: "0.0.0.0/0", Action: "permit", Ge: new(8), Le: new(16)},
 	}
 
 	// keep=yes, modify=yes, keep prefix and action, then type 0 for ge and le.
@@ -684,8 +684,8 @@ func TestPromptUpdateExistingEntries_ZeroBound(t *testing.T) {
 	entries, err := promptUpdateExistingEntries(current, true)
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
-	assert.Equal(t, megaport.PtrTo(0), entries[0].Ge)
-	assert.Equal(t, megaport.PtrTo(0), entries[0].Le)
+	assert.Equal(t, new(0), entries[0].Ge)
+	assert.Equal(t, new(0), entries[0].Le)
 }
 
 func TestPromptUpdateExistingEntries_DeleteEntry(t *testing.T) {
@@ -709,7 +709,7 @@ func TestPromptUpdateExistingEntries_KeepUnmodified_ShorthandYN(t *testing.T) {
 	defer func() { utils.SetResourcePrompt(originalPrompt) }()
 
 	current := []*megaport.MCRPrefixListEntry{
-		{Prefix: "10.0.0.0/8", Action: "permit", Ge: megaport.PtrTo(16), Le: megaport.PtrTo(24)},
+		{Prefix: "10.0.0.0/8", Action: "permit", Ge: new(16), Le: new(24)},
 	}
 
 	// keep=y, modify=n -- a "y" answer must keep the entry, not drop it.
