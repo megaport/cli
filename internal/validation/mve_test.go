@@ -417,6 +417,14 @@ func TestValidateUpdateMVERequest(t *testing.T) {
 			errText: fmt.Sprintf("Invalid contract term: 5 - must be one of: %v", ValidContractTerms),
 		},
 		{
+			name: "Valid clear-only cost centre update",
+			req: &megaport.ModifyMVERequest{
+				MVEID:      "mve-uid-123",
+				CostCentre: new(""),
+			},
+			wantErr: false,
+		},
+		{
 			name: "Valid vnic-only update",
 			req: &megaport.ModifyMVERequest{
 				MVEID: "mve-uid-123",

@@ -430,7 +430,7 @@ func promptForUpdateMVEDetails(mveUID, currentCostCentre string, currentVnics []
 		return nil, err
 	}
 	if costCentre != "" {
-		req.CostCentre = costCentre
+		req.CostCentre = &costCentre
 	}
 
 	contractTermStr, err := utils.ResourcePrompt("mve", fmt.Sprintf("Enter new contract term (%s months, leave empty to keep current): ", validation.FormatIntSlice(validation.ValidContractTerms)), noColor)
@@ -482,13 +482,6 @@ func promptForUpdateMVEDetails(mveUID, currentCostCentre string, currentVnics []
 
 	if err := validation.ValidateUpdateMVERequest(req); err != nil {
 		return nil, err
-	}
-
-	// Re-send the current cost centre when the user skipped the prompt, so the
-	// update doesn't wipe it. Done after validation so an update that changes
-	// nothing else is still rejected rather than silently re-sending.
-	if req.CostCentre == "" {
-		req.CostCentre = currentCostCentre
 	}
 
 	return req, nil

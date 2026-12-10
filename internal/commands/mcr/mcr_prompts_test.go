@@ -162,10 +162,10 @@ func TestPromptForUpdateMCRDetails_Success(t *testing.T) {
 		"Updated MCR", "IT-New", "yes", "true", "24", "65030",
 	}))
 
-	req, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	req, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.NoError(t, err)
 	assert.Equal(t, "Updated MCR", req.Name)
-	assert.Equal(t, "IT-New", req.CostCentre)
+	assert.Equal(t, new("IT-New"), req.CostCentre)
 	assert.NotNil(t, req.MarketplaceVisibility)
 	assert.True(t, *req.MarketplaceVisibility)
 	assert.NotNil(t, req.ContractTermMonths)
@@ -183,7 +183,7 @@ func TestPromptForUpdateMCRDetails_MarketplaceVisibility_YAccepted(t *testing.T)
 		"", "", "yes", "y", "", "",
 	}))
 
-	req, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	req, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.NoError(t, err)
 	require.NotNil(t, req.MarketplaceVisibility)
 	assert.True(t, *req.MarketplaceVisibility)
@@ -198,7 +198,7 @@ func TestPromptForUpdateMCRDetails_MarketplaceVisibility_NoAccepted(t *testing.T
 		"", "", "yes", "n", "", "",
 	}))
 
-	req, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	req, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.NoError(t, err)
 	require.NotNil(t, req.MarketplaceVisibility)
 	assert.False(t, *req.MarketplaceVisibility)
@@ -213,7 +213,7 @@ func TestPromptForUpdateMCRDetails_InvalidMarketplaceVisibilityValue(t *testing.
 		"", "", "yes", "ture",
 	}))
 
-	_, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	_, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "marketplace visibility")
 	assert.Contains(t, err.Error(), "not a recognized yes/no answer")
@@ -228,7 +228,7 @@ func TestPromptForUpdateMCRDetails_MarketplaceVisibilityGate_ShorthandY(t *testi
 		"", "", "y", "yes", "", "",
 	}))
 
-	req, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	req, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.NoError(t, err)
 	require.NotNil(t, req.MarketplaceVisibility)
 	assert.True(t, *req.MarketplaceVisibility)
@@ -243,7 +243,7 @@ func TestPromptForUpdateMCRDetails_InvalidMarketplaceVisibilityGateValue(t *test
 		"", "", "maybe",
 	}))
 
-	_, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	_, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "update marketplace visibility")
 	assert.Contains(t, err.Error(), "not a recognized yes/no answer")
@@ -258,25 +258,24 @@ func TestPromptForUpdateMCRDetails_MarketplaceVisibilityGate_NoSkipsUpdate(t *te
 		"Updated MCR", "", "n", "", "",
 	}))
 
-	req, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	req, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.NoError(t, err)
 	assert.Nil(t, req.MarketplaceVisibility)
 	assert.Equal(t, "Updated MCR", req.Name)
 }
 
-func TestPromptForUpdateMCRDetails_CostCentrePreserved(t *testing.T) {
+func TestPromptForUpdateMCRDetails_CostCentreSkippedIsNil(t *testing.T) {
 	originalPrompt := utils.GetResourcePrompt()
 	defer func() { utils.SetResourcePrompt(originalPrompt) }()
 
-	// name set, cost centre left blank (skip) so the current value is kept.
 	// name, costCentre, marketplaceVisibility(yes/no), term, asn
 	utils.SetResourcePrompt(mockPromptSequence([]string{
 		"Updated MCR", "", "", "", "",
 	}))
 
-	req, err := promptForUpdateMCRDetails("mcr-123", "IT Dept", true)
+	req, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.NoError(t, err)
-	assert.Equal(t, "IT Dept", req.CostCentre)
+	assert.Nil(t, req.CostCentre)
 }
 
 func TestPromptForUpdateMCRDetails_NoChanges(t *testing.T) {
@@ -285,7 +284,7 @@ func TestPromptForUpdateMCRDetails_NoChanges(t *testing.T) {
 
 	utils.SetResourcePrompt(mockPromptSequence([]string{"", "", "", "", ""}))
 
-	_, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	_, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "at least one field must be updated")
 }
@@ -297,7 +296,7 @@ func TestPromptForUpdateMCRDetails_InvalidTerm(t *testing.T) {
 	utils.SetResourcePrompt(mockPromptSequence([]string{"", "", "", "99"}))
 
 	// Invalid term returns before the ASN prompt, so 4 responses suffice.
-	_, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	_, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "contract term")
 }
@@ -308,7 +307,7 @@ func TestPromptForUpdateMCRDetails_InvalidTermNotNumeric(t *testing.T) {
 
 	utils.SetResourcePrompt(mockPromptSequence([]string{"", "", "", "abc"}))
 
-	_, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	_, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid term")
 	assert.NotContains(t, err.Error(), "strconv")
@@ -321,7 +320,7 @@ func TestPromptForUpdateMCRDetails_ASNOnly(t *testing.T) {
 	// name, costCentre, marketplaceVisibility(yes/no), term, asn
 	utils.SetResourcePrompt(mockPromptSequence([]string{"", "", "", "", "65020"}))
 
-	req, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	req, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.NoError(t, err)
 	require.NotNil(t, req)
 	require.NotNil(t, req.MCRAsn, "MCRAsn should be set when ASN prompt is answered")
@@ -334,7 +333,7 @@ func TestPromptForUpdateMCRDetails_ASNWhitespaceTrimmed(t *testing.T) {
 
 	utils.SetResourcePrompt(mockPromptSequence([]string{"", "", "", "", "  65020  "}))
 
-	req, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	req, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.NoError(t, err)
 	require.NotNil(t, req)
 	require.NotNil(t, req.MCRAsn)
@@ -347,7 +346,7 @@ func TestPromptForUpdateMCRDetails_ASNWhitespaceOnlySkips(t *testing.T) {
 
 	utils.SetResourcePrompt(mockPromptSequence([]string{"", "", "", "", "   "}))
 
-	_, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	_, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "at least one field must be updated")
 }
@@ -358,7 +357,7 @@ func TestPromptForUpdateMCRDetails_InvalidASN(t *testing.T) {
 
 	utils.SetResourcePrompt(mockPromptSequence([]string{"", "", "", "", "abc"}))
 
-	_, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	_, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid ASN")
 	assert.NotContains(t, err.Error(), "strconv")
@@ -380,7 +379,7 @@ func TestPromptForUpdateMCRDetails_ASNPromptError(t *testing.T) {
 		return val, nil
 	})
 
-	_, err := promptForUpdateMCRDetails("mcr-123", "", true)
+	_, err := promptForUpdateMCRDetails("mcr-123", true)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "prompt failure on ASN")
 }

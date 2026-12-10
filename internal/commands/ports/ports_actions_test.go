@@ -1562,9 +1562,8 @@ func TestUpdatePort(t *testing.T) {
 	}
 }
 
-// End-to-end proof that a name-only update re-sends the port's existing cost
-// centre rather than wiping it (the SDK omits omitempty on costCentre).
-func TestUpdatePort_PreservesCostCentre(t *testing.T) {
+// A name-only update sends a nil CostCentre even when the port has one.
+func TestUpdatePort_NameOnlyUpdateLeavesCostCentreNil(t *testing.T) {
 	cleanup := testutil.SetupLogin(func(c *megaport.Client) {})
 	defer cleanup()
 	originalGetPortFunc := getPortFunc
@@ -1608,7 +1607,7 @@ func TestUpdatePort_PreservesCostCentre(t *testing.T) {
 	})
 
 	require.NotNil(t, captured)
-	assert.Equal(t, "IT Dept", captured.CostCentre, "name-only update must preserve the existing cost centre")
+	assert.Nil(t, captured.CostCentre, "name-only update must not send a cost centre")
 }
 
 func newUpdatePortCmd() *cobra.Command {
@@ -1623,7 +1622,7 @@ func newUpdatePortCmd() *cobra.Command {
 	return cmd
 }
 
-func TestUpdatePort_CostCentreOverrideAndClear(t *testing.T) {
+func TestUpdatePort_CostCentreSetAndClear(t *testing.T) {
 	originalGetPortFunc := getPortFunc
 	originalUpdatePortFunc := updatePortFunc
 	defer func() {
@@ -1634,12 +1633,12 @@ func TestUpdatePort_CostCentreOverrideAndClear(t *testing.T) {
 	tests := []struct {
 		name     string
 		setFlags func(*cobra.Command)
-		expected string
+		expected *string
 	}{
 		{
-			name:     "explicit cost centre overrides current",
+			name:     "explicit cost centre is sent",
 			setFlags: func(c *cobra.Command) { require.NoError(t, c.Flags().Set("cost-centre", "Finance")) },
-			expected: "Finance",
+			expected: new("Finance"),
 		},
 		{
 			name: "explicit empty cost centre clears it",
@@ -1647,7 +1646,7 @@ func TestUpdatePort_CostCentreOverrideAndClear(t *testing.T) {
 				require.NoError(t, c.Flags().Set("name", "Renamed"))
 				require.NoError(t, c.Flags().Set("cost-centre", ""))
 			},
-			expected: "",
+			expected: new(""),
 		},
 	}
 

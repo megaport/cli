@@ -184,7 +184,7 @@ func promptForLAGPortDetails(noColor bool) (*megaport.BuyPortRequest, error) {
 	return req, nil
 }
 
-func promptForUpdatePortDetails(portUID, currentCostCentre string, noColor bool) (*megaport.ModifyPortRequest, error) {
+func promptForUpdatePortDetails(portUID string, noColor bool) (*megaport.ModifyPortRequest, error) {
 	req := &megaport.ModifyPortRequest{
 		PortID: portUID,
 	}
@@ -213,7 +213,7 @@ func promptForUpdatePortDetails(portUID, currentCostCentre string, noColor bool)
 		return nil, err
 	}
 	if costCentre != "" {
-		req.CostCentre = costCentre
+		req.CostCentre = &costCentre
 	}
 
 	termStr, err := utils.ResourcePrompt("port", fmt.Sprintf("Enter new term (%s) (optional): ", validation.FormatIntSlice(validation.ValidContractTerms)), noColor)
@@ -231,14 +231,8 @@ func promptForUpdatePortDetails(portUID, currentCostCentre string, noColor bool)
 		req.ContractTermMonths = &term
 	}
 
-	if req.Name == "" && req.MarketplaceVisibility == nil && req.CostCentre == "" && req.ContractTermMonths == nil {
+	if req.Name == "" && req.MarketplaceVisibility == nil && req.CostCentre == nil && req.ContractTermMonths == nil {
 		return nil, fmt.Errorf("at least one field must be updated")
-	}
-
-	// Re-send the current cost centre when the user skipped the prompt, so the
-	// update doesn't wipe it.
-	if req.CostCentre == "" {
-		req.CostCentre = currentCostCentre
 	}
 
 	return req, nil

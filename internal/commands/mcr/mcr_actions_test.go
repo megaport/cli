@@ -284,9 +284,8 @@ func TestDeleteMCRCmd_WithMockClient(t *testing.T) {
 	}
 }
 
-// End-to-end proof that a name-only update re-sends the MCR's existing cost
-// centre rather than wiping it (the SDK omits omitempty on costCentre).
-func TestUpdateMCR_PreservesCostCentre(t *testing.T) {
+// A name-only update must send a nil CostCentre even when the MCR has one.
+func TestUpdateMCR_NameOnlyLeavesCostCentreNil(t *testing.T) {
 	cleanup := testutil.SetupLogin(func(c *megaport.Client) {})
 	defer cleanup()
 
@@ -318,8 +317,8 @@ func TestUpdateMCR_PreservesCostCentre(t *testing.T) {
 	})
 
 	require.NotNil(t, mockMCRService.CapturedModifyMCRRequest)
-	assert.Equal(t, "IT Dept", mockMCRService.CapturedModifyMCRRequest.CostCentre,
-		"name-only update must preserve the existing cost centre")
+	assert.Nil(t, mockMCRService.CapturedModifyMCRRequest.CostCentre,
+		"name-only update must not send a cost centre")
 }
 
 func newUpdateMCRCmd() *cobra.Command {
@@ -339,12 +338,12 @@ func TestUpdateMCR_CostCentreOverrideAndClear(t *testing.T) {
 	tests := []struct {
 		name     string
 		setFlags func(*cobra.Command)
-		expected string
+		expected *string
 	}{
 		{
 			name:     "explicit cost centre overrides current",
 			setFlags: func(c *cobra.Command) { require.NoError(t, c.Flags().Set("cost-centre", "Finance")) },
-			expected: "Finance",
+			expected: new("Finance"),
 		},
 		{
 			name: "explicit empty cost centre clears it",
@@ -352,7 +351,7 @@ func TestUpdateMCR_CostCentreOverrideAndClear(t *testing.T) {
 				require.NoError(t, c.Flags().Set("name", "Renamed"))
 				require.NoError(t, c.Flags().Set("cost-centre", ""))
 			},
-			expected: "",
+			expected: new(""),
 		},
 	}
 

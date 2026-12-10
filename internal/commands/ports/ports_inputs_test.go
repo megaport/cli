@@ -351,7 +351,7 @@ func TestProcessJSONUpdatePortInput(t *testing.T) {
 				jsonFile = tmpFile.Name()
 			}
 
-			req, _, err := processJSONUpdatePortInput(tt.jsonStr, jsonFile)
+			req, err := processJSONUpdatePortInput(tt.jsonStr, jsonFile)
 			if tt.expectedError != "" {
 				assert.Error(t, err)
 				assert.Contains(t, err.Error(), tt.expectedError)
@@ -428,7 +428,7 @@ func TestProcessFlagUpdatePortInput(t *testing.T) {
 				require.NoError(t, cmd.Flags().Set(k, v))
 			}
 
-			req, _, err := processFlagUpdatePortInput(cmd, "port-uid-123")
+			req, err := processFlagUpdatePortInput(cmd, "port-uid-123")
 			if tt.expectedError != "" {
 				assert.Error(t, err)
 				assert.Contains(t, err.Error(), tt.expectedError)
@@ -455,7 +455,7 @@ func TestProcessFlagUpdatePortInput(t *testing.T) {
 			cmd.Flags().Int("term", 0, "")
 			require.NoError(t, cmd.Flags().Set("term", fmt.Sprintf("%d", term)))
 
-			req, _, err := processFlagUpdatePortInput(cmd, "port-uid-123")
+			req, err := processFlagUpdatePortInput(cmd, "port-uid-123")
 			require.NoError(t, err)
 			require.NotNil(t, req)
 			require.NotNil(t, req.ContractTermMonths)
@@ -464,11 +464,8 @@ func TestProcessFlagUpdatePortInput(t *testing.T) {
 	}
 }
 
-// The SDK sends costCentre without omitempty, so an empty value on update wipes
-// it. The builders report whether the caller supplied costCentre; UpdatePort
-// re-sends the current value when they didn't. These tests pin that signal for
-// each input mode (the end-to-end preserve is covered by TestUpdatePort_*).
-func TestProcessFlagUpdatePortInput_CostCentreProvided(t *testing.T) {
+// A nil CostCentre leaves the cost centre unchanged; a pointer to "" clears it.
+func TestProcessFlagUpdatePortInput_CostCentre(t *testing.T) {
 	newCmd := func() *cobra.Command {
 		cmd := &cobra.Command{Use: "test"}
 		cmd.Flags().String("name", "", "")
@@ -478,61 +475,60 @@ func TestProcessFlagUpdatePortInput_CostCentreProvided(t *testing.T) {
 		return cmd
 	}
 
-	t.Run("name-only update does not supply cost centre", func(t *testing.T) {
+	t.Run("name-only update leaves cost centre nil", func(t *testing.T) {
 		cmd := newCmd()
 		require.NoError(t, cmd.Flags().Set("name", "new-name"))
-		req, provided, err := processFlagUpdatePortInput(cmd, "port-uid-123")
+		req, err := processFlagUpdatePortInput(cmd, "port-uid-123")
 		require.NoError(t, err)
-		assert.False(t, provided)
-		assert.Equal(t, "", req.CostCentre)
+		assert.Nil(t, req.CostCentre)
 	})
 
-	t.Run("explicit cost centre is supplied", func(t *testing.T) {
+	t.Run("explicit cost centre sets a pointer", func(t *testing.T) {
 		cmd := newCmd()
 		require.NoError(t, cmd.Flags().Set("cost-centre", "Finance"))
-		req, provided, err := processFlagUpdatePortInput(cmd, "port-uid-123")
+		req, err := processFlagUpdatePortInput(cmd, "port-uid-123")
 		require.NoError(t, err)
-		assert.True(t, provided)
-		assert.Equal(t, "Finance", req.CostCentre)
+		assert.Equal(t, new("Finance"), req.CostCentre)
 	})
 
-	t.Run("explicit empty cost centre is supplied", func(t *testing.T) {
+	t.Run("explicit empty cost centre sets a pointer to empty string", func(t *testing.T) {
 		cmd := newCmd()
 		require.NoError(t, cmd.Flags().Set("name", "new-name"))
 		require.NoError(t, cmd.Flags().Set("cost-centre", ""))
-		req, provided, err := processFlagUpdatePortInput(cmd, "port-uid-123")
+		req, err := processFlagUpdatePortInput(cmd, "port-uid-123")
 		require.NoError(t, err)
-		assert.True(t, provided)
-		assert.Equal(t, "", req.CostCentre)
+		assert.Equal(t, new(""), req.CostCentre)
 	})
 }
 
-func TestProcessJSONUpdatePortInput_CostCentreProvided(t *testing.T) {
-	t.Run("name-only update does not supply cost centre", func(t *testing.T) {
-		req, provided, err := processJSONUpdatePortInput(`{"name":"new-name"}`, "")
+func TestProcessJSONUpdatePortInput_CostCentre(t *testing.T) {
+	t.Run("name-only update leaves cost centre nil", func(t *testing.T) {
+		req, err := processJSONUpdatePortInput(`{"name":"new-name"}`, "")
 		require.NoError(t, err)
-		assert.False(t, provided)
-		assert.Equal(t, "", req.CostCentre)
+		assert.Nil(t, req.CostCentre)
 	})
 
-	t.Run("explicit cost centre is supplied", func(t *testing.T) {
-		req, provided, err := processJSONUpdatePortInput(`{"name":"new-name","costCentre":"Finance"}`, "")
+	t.Run("explicit cost centre sets a pointer", func(t *testing.T) {
+		req, err := processJSONUpdatePortInput(`{"name":"new-name","costCentre":"Finance"}`, "")
 		require.NoError(t, err)
-		assert.True(t, provided)
-		assert.Equal(t, "Finance", req.CostCentre)
+		assert.Equal(t, new("Finance"), req.CostCentre)
 	})
 
-	t.Run("explicit empty cost centre is supplied", func(t *testing.T) {
-		req, provided, err := processJSONUpdatePortInput(`{"name":"new-name","costCentre":""}`, "")
+	t.Run("explicit empty cost centre sets a pointer to empty string", func(t *testing.T) {
+		req, err := processJSONUpdatePortInput(`{"name":"new-name","costCentre":""}`, "")
 		require.NoError(t, err)
-		assert.True(t, provided)
-		assert.Equal(t, "", req.CostCentre)
+		assert.Equal(t, new(""), req.CostCentre)
 	})
 
-	t.Run("cost centre as sole field is supplied", func(t *testing.T) {
-		req, provided, err := processJSONUpdatePortInput(`{"costCentre":""}`, "")
+	t.Run("empty cost centre as sole field is valid", func(t *testing.T) {
+		req, err := processJSONUpdatePortInput(`{"costCentre":""}`, "")
 		require.NoError(t, err)
-		assert.True(t, provided)
-		assert.Equal(t, "", req.CostCentre)
+		assert.Equal(t, new(""), req.CostCentre)
+	})
+
+	t.Run("null cost centre is rejected", func(t *testing.T) {
+		_, err := processJSONUpdatePortInput(`{"name":"new-name","costCentre":null}`, "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `use "" to clear it, or omit the key to keep it`)
 	})
 }

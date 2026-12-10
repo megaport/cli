@@ -38,22 +38,20 @@ func UpdatePort(cmd *cobra.Command, args []string, noColor bool) error {
 	defer cancel()
 
 	// Build and validate flag/JSON input before any network round-trip so
-	// malformed input fails fast. Interactive prompts need the port's current
-	// values, so they are built after login below.
+	// malformed input fails fast.
 	var req *megaport.ModifyPortRequest
-	var costCentreProvided bool
 	var err error
 
 	if usingJSON {
 		output.PrintInfo("Using JSON input", noColor)
-		req, costCentreProvided, err = processJSONUpdatePortInput(jsonStr, jsonFile)
+		req, err = processJSONUpdatePortInput(jsonStr, jsonFile)
 		if err != nil {
 			return fmt.Errorf("failed to process input: %w", err)
 		}
 		req.PortID = portUID
 	} else if flagsProvided {
 		output.PrintInfo("Using flag input", noColor)
-		req, costCentreProvided, err = processFlagUpdatePortInput(cmd, portUID)
+		req, err = processFlagUpdatePortInput(cmd, portUID)
 		if err != nil {
 			return fmt.Errorf("failed to process input: %w", err)
 		}
@@ -76,19 +74,12 @@ func UpdatePort(cmd *cobra.Command, args []string, noColor bool) error {
 		return err
 	}
 
-	var currentCostCentre string
-	if originalPort != nil {
-		currentCostCentre = originalPort.CostCentre
-	}
-
 	if interactive {
 		output.PrintInfo("Starting interactive mode", noColor)
-		req, err = promptForUpdatePortDetails(portUID, currentCostCentre, noColor)
+		req, err = promptForUpdatePortDetails(portUID, noColor)
 		if err != nil {
 			return fmt.Errorf("failed to process input: %w", err)
 		}
-	} else if !costCentreProvided {
-		req.CostCentre = currentCostCentre
 	}
 
 	req.WaitForUpdate = true

@@ -22,6 +22,15 @@ func JSONString(m map[string]interface{}, key string) (value string, present boo
 	return s, true, nil
 }
 
+// RejectNullCostCentre returns an error when costCentre is present and null.
+// A null decodes to an unset pointer, and the update would skip it silently.
+func RejectNullCostCentre(m map[string]interface{}) error {
+	if raw, ok := m["costCentre"]; ok && raw == nil {
+		return fmt.Errorf(`invalid cost centre: null value (use "" to clear it, or omit the key to keep it)`)
+	}
+	return nil
+}
+
 // JSONNumber returns the number at m[key]. JSON numbers decode to float64.
 func JSONNumber(m map[string]interface{}, key string) (value float64, present bool, err error) {
 	raw, ok := m[key]
