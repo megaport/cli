@@ -14,6 +14,26 @@ var (
 	// ValidContractTerms lists the allowed contract term durations in months.
 	// Matches the SDK's VALID_CONTRACT_TERMS; see TestValidContractTermsMatchSDK.
 	ValidContractTerms = []int{1, 12, 24, 36, 48, 60}
+	// ValidDCIContractTerms lists the contract terms in months the API accepts for a DCI.
+	ValidDCIContractTerms = []int{12, 24, 36, 48, 60}
+	// ValidDiversityZones lists the diversity zones the API accepts. An empty
+	// value is also valid: Megaport then selects the diversity zone.
+	ValidDiversityZones = []string{"red", "blue"}
+	// ValidDCISpeeds lists the speeds in Mbps a DCI is sold at, in ascending order.
+	ValidDCISpeeds = []int{1000, 10000, 25000, 50000, 100000, 400000}
+	// DCIPortSpeeds gives, for each DCI speed, the Port speeds in Mbps that can
+	// carry it, smallest first. The speed of a DCI is the rate limit of its VXC,
+	// so it is not always a Port speed: a 25000 Mbps DCI uses 100000 Mbps Ports.
+	// No API supplies this table, so it is a copy of the table the Portal holds.
+	// Change it, and ValidDCISpeeds, when the DCI product changes.
+	DCIPortSpeeds = map[int][]int{
+		1000:   {1000, 10000},
+		10000:  {10000},
+		25000:  {100000},
+		50000:  {100000},
+		100000: {100000},
+		400000: {400000},
+	}
 	// ValidMCRPortSpeeds lists the supported MCR port speeds in Mbps.
 	// Deliberately narrower than the SDK's VALID_MCR_PORT_SPEEDS: 400000 (400G) is
 	// not orderable for MCR today, only for physical ports. See

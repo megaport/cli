@@ -1,0 +1,87 @@
+package dci
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/megaport/megaport-cli/internal/utils"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// mockPromptSequence answers each prompt with the next response. The response
+// "ERROR" makes the prompt fail.
+func mockPromptSequence(responses ...string) func(string, string, bool) (string, error) {
+	idx := 0
+	return func(_, _ string, _ bool) (string, error) {
+		if idx >= len(responses) {
+			return "", fmt.Errorf("unexpected prompt call #%d", idx)
+		}
+		val := responses[idx]
+		idx++
+		if val == "ERROR" {
+			return "", fmt.Errorf("simulated prompt error")
+		}
+		return val, nil
+	}
+}
+
+func TestPromptForDCIDetails(t *testing.T) {
+	orig := utils.GetResourcePrompt()
+	defer utils.SetResourcePrompt(orig)
+
+	t.Run("all fields", func(t *testing.T) {
+		utils.SetResourcePrompt(mockPromptSequence(" My DCI ", "123", "456", "10000", "12", "yes", " PO-1 ", "blue", "red"))
+
+		req, err := promptForDCIDetails(true)
+		require.NoError(t, err)
+		assert.Equal(t, "My DCI", req.Name)
+		assert.Equal(t, 123, req.AEndLocationID)
+		assert.Equal(t, 456, req.BEndLocationID)
+		assert.Equal(t, 10000, req.RateLimit)
+		assert.Equal(t, 12, req.Term)
+		assert.True(t, req.AutoRenewTerm)
+		assert.Equal(t, "PO-1", req.ServiceLevelReference)
+		assert.Equal(t, "blue", req.AEndDiversityZone)
+		assert.Equal(t, "red", req.BEndDiversityZone)
+	})
+
+	t.Run("optional fields left empty", func(t *testing.T) {
+		utils.SetResourcePrompt(mockPromptSequence("My DCI", "123", "456", "10000", "36", "", "", "", ""))
+
+		req, err := promptForDCIDetails(true)
+		require.NoError(t, err)
+		assert.False(t, req.AutoRenewTerm)
+		assert.Empty(t, req.ServiceLevelReference)
+		assert.Empty(t, req.AEndDiversityZone)
+		assert.Empty(t, req.BEndDiversityZone)
+	})
+
+	errorTests := []struct {
+		name      string
+		responses []string
+		expected  string
+	}{
+		{"empty name", []string{" "}, "DCI name is required"},
+		{"empty A-End location", []string{"My DCI", ""}, "A-End location ID is required"},
+		{"A-End location not a number", []string{"My DCI", "abc"}, "A-End location ID"},
+		{"empty B-End location", []string{"My DCI", "123", ""}, "B-End location ID is required"},
+		{"empty speed", []string{"My DCI", "123", "456", ""}, "speed is required"},
+		{"empty term", []string{"My DCI", "123", "456", "10000", ""}, "term is required"},
+		{"invalid auto-renew", []string{"My DCI", "123", "456", "10000", "12", "maybe"}, "maybe"},
+		{"invalid term", []string{"My DCI", "123", "456", "10000", "1", "", "", "", ""}, "contract term"},
+		{"prompt error on the name", []string{"ERROR"}, "simulated prompt error"},
+		{"prompt error on the term", []string{"My DCI", "123", "456", "10000", "ERROR"}, "simulated prompt error"},
+		{"prompt error on the reference", []string{"My DCI", "123", "456", "10000", "12", "", "ERROR"}, "simulated prompt error"},
+		{"prompt error on a diversity zone", []string{"My DCI", "123", "456", "10000", "12", "", "", "", "ERROR"}, "simulated prompt error"},
+	}
+	for _, tt := range errorTests {
+		t.Run(tt.name, func(t *testing.T) {
+			utils.SetResourcePrompt(mockPromptSequence(tt.responses...))
+
+			_, err := promptForDCIDetails(true)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.expected)
+		})
+	}
+}
