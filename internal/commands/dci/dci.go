@@ -2,8 +2,10 @@ package dci
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/megaport/megaport-cli/internal/base/cmdbuilder"
+	"github.com/megaport/megaport-cli/internal/validation"
 	"github.com/spf13/cobra"
 )
 
@@ -11,21 +13,71 @@ const exampleDCIUID = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
 
 // AddCommandsTo builds the dci commands and adds them to the root command.
 func AddCommandsTo(rootCmd *cobra.Command) {
-	dciCmd := cmdbuilder.NewCommand("dci", "List and view Data Centre Interconnects (DCIs) in the Megaport API").
-		WithLongDesc("List and view Data Centre Interconnects (DCIs) in the Megaport API.\n\nA DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item. Use these commands to list your DCIs, get the details of a DCI, and check its status.").
+	dciCmd := cmdbuilder.NewCommand("dci", "Buy, list, and view Data Centre Interconnects (DCIs) in the Megaport API").
+		WithLongDesc("Buy, list, and view Data Centre Interconnects (DCIs) in the Megaport API.\n\nA DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item. Use these commands to buy a DCI, list your DCIs, get the details of a DCI, and check its status.").
 		WithExample("megaport-cli dci list").
 		WithExample("megaport-cli dci get [dciUID]").
 		WithExample("megaport-cli dci status [dciUID]").
+		WithExample("megaport-cli dci buy --interactive").
 		WithRootCmd(rootCmd).
 		Build()
 
 	dciCmd.AddCommand(
+		buildBuyCmd(rootCmd),
 		buildListCmd(rootCmd),
 		buildGetCmd(rootCmd),
 		buildStatusCmd(rootCmd),
 	)
 
 	rootCmd.AddCommand(dciCmd)
+}
+
+func buildBuyCmd(rootCmd *cobra.Command) *cobra.Command {
+	terms := validation.FormatIntSlice(validation.ValidDCIContractTerms)
+	speeds := validation.FormatIntSlice(validation.ValidDCISpeeds)
+	zones := strings.Join(validation.ValidDiversityZones, ", ")
+
+	return cmdbuilder.NewCommand("buy", "Buy a DCI through the Megaport API").
+		WithColorAwareRunFunc(BuyDCI).
+		WithInteractiveFlag().
+		WithNoWaitFlag().
+		WithBuyConfirmFlags().
+		WithDCICreationFlags().
+		WithJSONConfigFlags().
+		WithLongDesc("Buy a DCI through the Megaport API.\n\nThis command orders a Port at each end and a VXC between them as one item. The speed of the DCI is the rate limit of the VXC. Both Ports take the smallest Port speed that can carry the DCI speed and that both locations offer. Both Ports and the VXC take the same term and auto-renew setting. The command prints the UID of the new DCI.").
+		WithDocumentedRequiredFlag("name", "The name of the DCI").
+		WithDocumentedRequiredFlag("a-end-location-id", "The ID of the location of the A-End Port").
+		WithDocumentedRequiredFlag("b-end-location-id", "The ID of the location of the B-End Port").
+		WithDocumentedRequiredFlag("speed", fmt.Sprintf("The speed of the DCI in Mbps (%s)", speeds)).
+		WithDocumentedRequiredFlag("term", fmt.Sprintf("The term of the DCI (%s months)", terms)).
+		WithOptionalFlag("auto-renew", "Whether to renew the term automatically").
+		WithOptionalFlag("service-level-reference", fmt.Sprintf("A service level reference for the DCI (maximum %d characters)", validation.MaxDCIServiceLevelReferenceLength)).
+		WithOptionalFlag("a-end-diversity-zone", fmt.Sprintf("The diversity zone for the A-End Port (%s)", zones)).
+		WithOptionalFlag("b-end-diversity-zone", fmt.Sprintf("The diversity zone for the B-End Port (%s)", zones)).
+		WithExample("megaport-cli dci buy --interactive").
+		WithExample(`megaport-cli dci buy --name "My DCI" --a-end-location-id 123 --b-end-location-id 456 --speed 10000 --term 12`).
+		WithExample(`megaport-cli dci buy --name "My DCI" --a-end-location-id 123 --b-end-location-id 456 --speed 10000 --term 12 --auto-renew --service-level-reference "PO-1234"`).
+		WithExample(`megaport-cli dci buy --json '{"name":"My DCI","aEndLocationId":123,"bEndLocationId":456,"speed":10000,"term":12}'`).
+		WithExample("megaport-cli dci buy --json-file ./dci-config.json").
+		WithJSONExample(`{
+  "name": "My DCI",
+  "aEndLocationId": 123,
+  "bEndLocationId": 456,
+  "speed": 10000,
+  "term": 12,
+  "autoRenewTerm": true,
+  "serviceLevelReference": "PO-1234",
+  "aEndDiversityZone": "blue",
+  "bEndDiversityZone": "red"
+}`).
+		WithImportantNote("Required flags (name, a-end-location-id, b-end-location-id, speed, term) can be skipped when using --interactive, --json, or --json-file").
+		WithImportantNote("If you omit the diversity zone of a Port, Megaport selects the diversity zone. When only one zone of the location offers the Port speed, the command orders the Port in that zone").
+		WithImportantNote("The A-End and the B-End must be in different locations").
+		WithImportantNote("Both locations must offer a Port that can carry the speed. The command checks this before it places the order").
+		WithImportantNote("The Ports of a DCI can be larger than the DCI speed. The confirmation shows the Port speed before you order").
+		WithRootCmd(rootCmd).
+		WithConditionalRequirements("name", "a-end-location-id", "b-end-location-id", "speed", "term").
+		Build()
 }
 
 func buildListCmd(rootCmd *cobra.Command) *cobra.Command {
