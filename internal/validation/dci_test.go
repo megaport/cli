@@ -41,6 +41,9 @@ func TestValidateDCIServiceLevelReference(t *testing.T) {
 	assert.NoError(t, ValidateDCIServiceLevelReference(""))
 	assert.NoError(t, ValidateDCIServiceLevelReference(strings.Repeat("x", MaxDCIServiceLevelReferenceLength)))
 	assert.Error(t, ValidateDCIServiceLevelReference(strings.Repeat("x", MaxDCIServiceLevelReferenceLength+1)))
+	// The limit counts characters, not bytes. "é" is two bytes in UTF-8.
+	assert.NoError(t, ValidateDCIServiceLevelReference(strings.Repeat("é", MaxDCIServiceLevelReferenceLength)))
+	assert.Error(t, ValidateDCIServiceLevelReference(strings.Repeat("é", MaxDCIServiceLevelReferenceLength+1)))
 }
 
 func TestValidateDCIRequest(t *testing.T) {

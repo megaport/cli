@@ -65,6 +65,10 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 		return err
 	}
 	req.PortSpeed = portSpeed
+	// An end with no requested diversity zone gets one when only one zone of
+	// its location offers the Port speed.
+	req.AEndDiversityZone = ends[0].zone
+	req.BEndDiversityZone = ends[1].zone
 
 	jsonStr, _ := cmd.Flags().GetString("json")
 	jsonFile, _ := cmd.Flags().GetString("json-file")
@@ -78,8 +82,8 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 			{Key: "Port Speed", Value: fmt.Sprintf("%d Mbps", req.PortSpeed)},
 			{Key: "Term", Value: fmt.Sprintf("%d months", req.Term)},
 			{Key: "Auto-Renew", Value: output.FormatBool(req.AutoRenewTerm)},
-			{Key: "A-End Diversity Zone", Value: diversityZoneLabel(req.AEndDiversityZone)},
-			{Key: "B-End Diversity Zone", Value: diversityZoneLabel(req.BEndDiversityZone)},
+			{Key: "A-End Diversity Zone", Value: ends[0].zoneLabel(req.PortSpeed)},
+			{Key: "B-End Diversity Zone", Value: ends[1].zoneLabel(req.PortSpeed)},
 		}
 		if req.ServiceLevelReference != "" {
 			details = append(details, utils.BuyConfirmDetail{Key: "Service Level Reference", Value: req.ServiceLevelReference})
@@ -104,6 +108,10 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 		return e
 	}); err != nil {
 		spinner.Stop()
+		if errors.Is(err, megaport.ErrDCIOrderResponseMissingSolution) {
+			// The SDK returns this error after the API accepts the order.
+			return dciOrderedWithoutUID(req.Name, noColor)
+		}
 		output.PrintError("Failed to buy DCI: %v", noColor, err)
 		return err
 	}
@@ -116,17 +124,17 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 
 	if resp.SolutionUID == "" {
 		spinner.Stop()
-		output.PrintError("DCI created but no UID returned", noColor)
-		return fmt.Errorf("DCI created but no UID returned")
+		return dciOrderedWithoutUID(req.Name, noColor)
 	}
 
 	uid := resp.SolutionUID
 
 	if !noWait {
-		if err := waitForDCIProvision(ctx, client, req.Name, uid); err != nil {
+		// A --timeout from the user bounds the wait. Without one, the default cap applies.
+		capWait := !cmd.Flags().Changed("timeout")
+		if err := waitForDCIProvision(ctx, client, req.Name, uid, capWait); err != nil {
 			spinner.Stop()
-			output.PrintError("DCI %s failed to provision: %v", noColor, uid, err)
-			return err
+			return dciWaitError(uid, err, noColor)
 		}
 	}
 
@@ -135,19 +143,68 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 	return nil
 }
 
-// waitForDCIProvision polls the DCI's status until it is provisioned, bounding
-// the wait by DefaultProvisionTimeout. The API rolls the status up from the
-// members, so the DCI is ready only when both Ports and the VXC are ready. It
-// runs after the order is placed, so it must never be wrapped in an
-// order-submission retry.
-func waitForDCIProvision(ctx context.Context, client *megaport.Client, name, uid string) error {
-	pollCtx, cancel := context.WithTimeout(ctx, utils.DefaultProvisionTimeout)
-	defer cancel()
-	return utils.WaitForProvision(pollCtx, "DCI", name, uid, func(ctx context.Context) (string, error) {
+// dciOrderedWithoutUID reports an order that the API accepted without a UID in
+// the response. The message tells the user not to order again, because the
+// first order is billed.
+func dciOrderedWithoutUID(name string, noColor bool) error {
+	err := fmt.Errorf("DCI %q was ordered but no UID returned. Do not order it again — %s", name, dciListHint)
+	output.PrintError("%v", noColor, err)
+	return err
+}
+
+// dciWaitError reports a wait for provisioning that did not end with a
+// provisioned DCI. The order is already placed, so the message says so. A wait
+// that ran out of time is not a failed DCI: the DCI continues to provision.
+func dciWaitError(uid string, err error, noColor bool) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		err = fmt.Errorf("DCI %s was ordered and is still provisioning. Do not order it again — run 'megaport-cli dci status %s' to check it: %w", uid, uid, err)
+	} else {
+		err = fmt.Errorf("DCI %s was ordered, but the wait for provisioning failed: %w", uid, err)
+	}
+	output.PrintError("%v", noColor, err)
+	return err
+}
+
+// maxDCIPollErrors is how many status reads in a row can fail with a transient
+// error before the wait for provisioning stops.
+const maxDCIPollErrors = 3
+
+// isTransientDCIPollError says if a failed status read of a new DCI can
+// succeed on the next poll: a rate limit, a server error, or a 404, because
+// the API does not always show a DCI immediately after the order.
+func isTransientDCIPollError(err error) bool {
+	var apiErr *megaport.ErrorResponse
+	if !errors.As(err, &apiErr) || apiErr.Response == nil {
+		return false
+	}
+	code := apiErr.Response.StatusCode
+	return code == http.StatusNotFound || code == http.StatusTooManyRequests || code >= http.StatusInternalServerError
+}
+
+// waitForDCIProvision polls the DCI's status until it is provisioned. With
+// capWait, DefaultProvisionTimeout bounds the wait. Without it, only the
+// deadline of ctx bounds the wait, which is the --timeout of the user. The API
+// rolls the status up from the members, so the DCI is ready only when both
+// Ports and the VXC are ready. It runs after the order is placed, so it must
+// never be wrapped in an order-submission retry.
+func waitForDCIProvision(ctx context.Context, client *megaport.Client, name, uid string, capWait bool) error {
+	if capWait {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, utils.DefaultProvisionTimeout)
+		defer cancel()
+	}
+	pollErrors := 0
+	return utils.WaitForProvision(ctx, "DCI", name, uid, func(ctx context.Context) (string, error) {
 		dci, err := client.SolutionService.GetSolution(ctx, uid)
 		if err != nil {
+			pollErrors++
+			if isTransientDCIPollError(err) && pollErrors <= maxDCIPollErrors {
+				// An empty status is not ready and not failed, so the wait continues.
+				return "", nil
+			}
 			return "", err
 		}
+		pollErrors = 0
 		if dci == nil {
 			return "", fmt.Errorf("DCI %s not found while waiting for provisioning", uid)
 		}
@@ -159,9 +216,44 @@ func waitForDCIProvision(ctx context.Context, client *megaport.Client, name, uid
 type dciEnd struct {
 	label      string // "A-End" or "B-End"
 	locationID int
-	zone       string // the requested diversity zone, or empty
-	name       string // the name of the location
-	speeds     []int  // the Port speeds the end can use, in ascending order
+	zone       string               // the diversity zone of the Port, or empty for Megaport to select
+	zonePinned bool                 // the command set zone, because only that zone offers the Port speed
+	name       string               // the name of the location
+	speeds     []int                // the Port speeds the end can use, in ascending order
+	apiLoc     *megaport.LocationV3 // the location as the API returns it
+}
+
+// zoneLabel says which diversity zone the Port of the end goes in, for the
+// confirmation. An empty zone lets Megaport select the diversity zone.
+func (e dciEnd) zoneLabel(portSpeed int) string {
+	switch {
+	case e.zone == "":
+		return "Selected by Megaport"
+	case e.zonePinned:
+		return fmt.Sprintf("%s (the only zone with a %d Mbps Port)", e.zone, portSpeed)
+	default:
+		return e.zone
+	}
+}
+
+// pinZone sets the diversity zone of an end that has none, when only one zone
+// of the location offers the Port speed. The speeds of an end with no zone are
+// the speeds of both zones, so Megaport could select a zone that does not
+// offer the Port speed. When both zones offer it, Megaport selects the zone.
+func (e *dciEnd) pinZone(portSpeed int) {
+	if e.zone != "" {
+		return
+	}
+	var zones []string
+	for _, zone := range validation.ValidDiversityZones {
+		if speeds, _ := dciEndPortSpeeds(e.apiLoc, zone); slices.Contains(speeds, portSpeed) {
+			zones = append(zones, zone)
+		}
+	}
+	if len(zones) == 1 {
+		e.zone = zones[0]
+		e.zonePinned = true
+	}
 }
 
 // location names the location of the end, such as "123 (Equinix SY1)".
@@ -184,8 +276,9 @@ func (e dciEnd) offered() string {
 // dciEndPortSpeeds returns the Port speeds an end of a DCI can use, in
 // ascending order. With a diversity zone, the API orders the Port in that zone
 // and checks the speed against that zone only, so this does the same. With no
-// zone, Megaport selects the zone, so each speed of the location counts. The
-// second result is false when the location does not have the zone.
+// zone, each speed of the location counts, and dciEnd.pinZone then makes sure
+// that the Port goes in a zone that offers the selected speed. The second
+// result is false when the location does not have the zone.
 func dciEndPortSpeeds(location *megaport.LocationV3, zone string) ([]int, bool) {
 	var speeds []int
 	if zone == "" {
@@ -195,9 +288,9 @@ func dciEndPortSpeeds(location *megaport.LocationV3, zone string) ([]int, bool) 
 		var capacity *megaport.LocationV3DiversityZone
 		if location.DiversityZones != nil {
 			switch zone {
-			case "red":
+			case validation.DiversityZoneRed:
 				capacity = location.DiversityZones.Red
-			case "blue":
+			case validation.DiversityZoneBlue:
 				capacity = location.DiversityZones.Blue
 			}
 		}
@@ -214,7 +307,9 @@ func dciEndPortSpeeds(location *megaport.LocationV3, zone string) ([]int, bool) 
 // and the speed of their Ports: the smallest Port speed that can carry the DCI
 // speed (req.RateLimit) and that both ends offer. Both Ports of a DCI have the
 // same speed. An end with a diversity zone offers only the Port speeds of that
-// zone. It refuses the order when the ends cannot carry the speed.
+// zone. An end with no diversity zone gets the zone that offers the Port speed,
+// when only one zone of its location does. It refuses the order when the ends
+// cannot carry the speed.
 func selectDCIPortSpeed(ctx context.Context, client *megaport.Client, req *megaport.BuyDCIRequest) ([2]dciEnd, int, error) {
 	ends := [2]dciEnd{
 		{label: "A-End", locationID: req.AEndLocationID, zone: req.AEndDiversityZone},
@@ -237,7 +332,9 @@ func selectDCIPortSpeed(ctx context.Context, client *megaport.Client, req *megap
 		location, err := client.LocationService.GetLocationByIDV3(ctx, end.locationID)
 		if err != nil {
 			err = fmt.Errorf("failed to read %s location %d: %w", end.label, end.locationID, err)
-			if isDCINotFound(err) {
+			// The SDK lists the locations and returns ErrLocationNotFound when the
+			// ID is not in the list. It returns no 404 for this.
+			if errors.Is(err, megaport.ErrLocationNotFound) || isDCINotFound(err) {
 				// A location ID that does not exist is a mistake in the input.
 				return ends, 0, exitcodes.NewUsageError(err)
 			}
@@ -247,6 +344,7 @@ func selectDCIPortSpeed(ctx context.Context, client *megaport.Client, req *megap
 			return ends, 0, exitcodes.NewUsageError(fmt.Errorf("no %s location found with ID: %d", end.label, end.locationID))
 		}
 		end.name = location.Name
+		end.apiLoc = location
 
 		speeds, hasZone := dciEndPortSpeeds(location, end.zone)
 		if !hasZone {
@@ -268,6 +366,8 @@ func selectDCIPortSpeed(ctx context.Context, client *megaport.Client, req *megap
 	// The table lists the Port speeds smallest first, so the first match is the smallest.
 	for _, carrier := range carriers {
 		if slices.Contains(ends[0].speeds, carrier) && slices.Contains(ends[1].speeds, carrier) {
+			ends[0].pinZone(carrier)
+			ends[1].pinZone(carrier)
 			return ends, carrier, nil
 		}
 	}
@@ -275,15 +375,6 @@ func selectDCIPortSpeed(ctx context.Context, client *megaport.Client, req *megap
 	return ends, 0, exitcodes.NewUsageError(fmt.Errorf("locations %s and %s do not offer the same Port speed for a %d Mbps DCI, which needs a %s Mbps Port at both ends. A-End: %s. B-End: %s",
 		ends[0].location(), ends[1].location(), req.RateLimit, validation.FormatIntSlice(carriers),
 		ends[0].offered(), ends[1].offered()))
-}
-
-// diversityZoneLabel says which diversity zone a Port of the order goes in, for
-// the confirmation. An empty zone lets Megaport select the diversity zone.
-func diversityZoneLabel(zone string) string {
-	if zone == "" {
-		return "Selected by Megaport"
-	}
-	return zone
 }
 
 func ListDCIs(cmd *cobra.Command, _ []string, noColor bool, outputFormat string) error {

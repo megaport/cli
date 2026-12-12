@@ -3,7 +3,9 @@ package dci
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/megaport/megaport-cli/internal/base/exitcodes"
@@ -30,12 +32,16 @@ type buyDCIJSON struct {
 }
 
 // decodeStrictJSON rejects an unknown field, so a misspelled field fails
-// instead of being dropped from an order.
+// instead of being dropped from an order. It also rejects content after the
+// first JSON value, such as a second object.
 func decodeStrictJSON(data []byte, v interface{}) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(v); err != nil {
 		return fmt.Errorf("failed to parse JSON: %w", err)
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("failed to parse JSON: unexpected content after the JSON object")
 	}
 	return nil
 }

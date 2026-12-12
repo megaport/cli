@@ -55,6 +55,19 @@ func TestProcessJSONDCIInput(t *testing.T) {
 		assertUsageError(t, err)
 	})
 
+	t.Run("content after the JSON object is a usage error", func(t *testing.T) {
+		order := `{"name":"My DCI","aEndLocationId":1,"bEndLocationId":2,"speed":1000,"term":12}`
+		for _, trailing := range []string{` {"term":36}`, ` ]`, ` x`} {
+			_, err := processJSONDCIInput(order+trailing, "")
+			require.Error(t, err, trailing)
+			assertUsageError(t, err)
+			assert.Contains(t, err.Error(), "unexpected content after the JSON object")
+		}
+
+		_, err := processJSONDCIInput(order+" \n", "")
+		require.NoError(t, err, "white space after the object is valid")
+	})
+
 	t.Run("unknown field is a usage error", func(t *testing.T) {
 		_, err := processJSONDCIInput(`{"name":"My DCI","aEndLocationId":1,"bEndLocationId":2,"speed":1000,"term":12,"sped":1}`, "")
 		require.Error(t, err)

@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net/http"
 	"testing"
 	"time"
 
+	"github.com/megaport/megaport-cli/internal/base/exitcodes"
 	"github.com/megaport/megaport-cli/internal/base/output"
 	"github.com/megaport/megaport-cli/internal/testutil"
 	"github.com/megaport/megaport-cli/internal/utils"
@@ -193,8 +195,57 @@ func TestBuyDCI(t *testing.T) {
 			setupMock: func(m *MockSolutionService) {
 				m.BuyDCIResult = &megaport.BuyDCIResponse{}
 			},
-			expectedError: "no UID returned",
+			expectedError: "was ordered but no UID returned. Do not order it again",
 			expectBuy:     true,
+		},
+		{
+			name:    "SDK reports an accepted order without a UID",
+			flags:   buyDCIFlags,
+			confirm: true,
+			setupMock: func(m *MockSolutionService) {
+				m.BuyDCIErr = megaport.ErrDCIOrderResponseMissingSolution
+			},
+			expectedError: "was ordered but no UID returned. Do not order it again",
+			expectBuy:     true,
+		},
+		{
+			name:    "transient errors while polling do not stop the wait",
+			flags:   buyDCIFlags,
+			confirm: true,
+			setupMock: func(m *MockSolutionService) {
+				m.GetSolutionErrs = []error{notFoundError(), statusError(http.StatusTooManyRequests), statusError(http.StatusBadGateway)}
+			},
+			expectedOut: "new-dci-uid",
+			expectBuy:   true,
+			check: func(t *testing.T, m *MockSolutionService) {
+				assert.Equal(t, 4, m.GetSolutionCallCount)
+			},
+		},
+		{
+			name:    "too many transient errors in a row stop the wait",
+			flags:   buyDCIFlags,
+			confirm: true,
+			setupMock: func(m *MockSolutionService) {
+				m.GetSolutionErr = statusError(http.StatusServiceUnavailable)
+			},
+			expectedError: "DCI new-dci-uid was ordered, but the wait for provisioning failed",
+			expectBuy:     true,
+			check: func(t *testing.T, m *MockSolutionService) {
+				assert.Equal(t, maxDCIPollErrors+1, m.GetSolutionCallCount)
+			},
+		},
+		{
+			name:    "error that is not transient stops the wait on the first poll",
+			flags:   buyDCIFlags,
+			confirm: true,
+			setupMock: func(m *MockSolutionService) {
+				m.GetSolutionErr = statusError(http.StatusForbidden)
+			},
+			expectedError: "DCI new-dci-uid was ordered, but the wait for provisioning failed",
+			expectBuy:     true,
+			check: func(t *testing.T, m *MockSolutionService) {
+				assert.Equal(t, 1, m.GetSolutionCallCount)
+			},
 		},
 		{
 			name:    "waits until the DCI is provisioned",
@@ -280,6 +331,7 @@ func TestBuyDCI_SpeedAtLocations(t *testing.T) {
 		flags         map[string]string
 		locations     locationReader
 		expectedError string
+		usageError    bool
 	}{
 		{
 			name:  "requested zone does not offer the speed that the other zone offers",
@@ -303,9 +355,19 @@ func TestBuyDCI_SpeedAtLocations(t *testing.T) {
 			name:  "location that does not exist",
 			speed: "10000",
 			locations: func(int) (*megaport.LocationV3, error) {
+				return nil, megaport.ErrLocationNotFound
+			},
+			expectedError: "failed to read A-End location 123: unable to find location",
+			usageError:    true,
+		},
+		{
+			name:  "location read returns a 404",
+			speed: "10000",
+			locations: func(int) (*megaport.LocationV3, error) {
 				return nil, notFoundError()
 			},
 			expectedError: "failed to read A-End location 123",
+			usageError:    true,
 		},
 		{
 			name:  "A-End does not offer the speed",
@@ -407,6 +469,11 @@ func TestBuyDCI_SpeedAtLocations(t *testing.T) {
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.expectedError)
+			if tt.usageError {
+				var cliErr *exitcodes.CLIError
+				require.ErrorAs(t, err, &cliErr)
+				assert.Equal(t, exitcodes.Usage, cliErr.Code)
+			}
 			assert.Nil(t, mock.CapturedBuyRequest, "buy call")
 		})
 	}
@@ -522,16 +589,21 @@ func TestBuyDCI_PortSpeed(t *testing.T) {
 	}
 }
 
-// An end with a diversity zone takes its Port speed from that zone only, as the API does.
+// An end with a diversity zone takes its Port speed from that zone only, as the
+// API does. An end with no zone gets the zone that offers the Port speed, when
+// only one zone of its location does.
 func TestBuyDCI_PortSpeedInDiversityZone(t *testing.T) {
 	tests := []struct {
 		name      string
+		speed     string
 		aEndZone  string
 		portSpeed int
+		wantZone  string
 	}{
-		{"no zone uses the speeds of both zones", "", 1000},
-		{"blue zone offers 1000 Ports", "blue", 1000},
-		{"red zone offers only 10000 Ports", "red", 10000},
+		{"no zone, only blue offers 1000 Ports, so the order names blue", "1000", "", 1000, "blue"},
+		{"no zone, both zones offer 10000 Ports, so Megaport selects", "10000", "", 10000, ""},
+		{"blue zone offers 1000 Ports", "1000", "blue", 1000, "blue"},
+		{"red zone offers only 10000 Ports", "1000", "red", 10000, "red"},
 	}
 
 	for _, tt := range tests {
@@ -547,7 +619,7 @@ func TestBuyDCI_PortSpeedInDiversityZone(t *testing.T) {
 			cmd := newDCICommand(t, "buy")
 			flags := map[string]string{
 				"name": "My DCI", "a-end-location-id": "123", "b-end-location-id": "456",
-				"speed": "1000", "term": "12", "no-wait": "true", "yes": "true",
+				"speed": tt.speed, "term": "12", "no-wait": "true", "yes": "true",
 			}
 			if tt.aEndZone != "" {
 				flags["a-end-diversity-zone"] = tt.aEndZone
@@ -561,9 +633,74 @@ func TestBuyDCI_PortSpeedInDiversityZone(t *testing.T) {
 
 			require.NoError(t, err)
 			require.NotNil(t, mock.CapturedBuyRequest)
-			assert.Equal(t, 1000, mock.CapturedBuyRequest.RateLimit, "DCI speed")
 			assert.Equal(t, tt.portSpeed, mock.CapturedBuyRequest.PortSpeed, "Port speed")
-			assert.Equal(t, tt.aEndZone, mock.CapturedBuyRequest.AEndDiversityZone)
+			assert.Equal(t, tt.wantZone, mock.CapturedBuyRequest.AEndDiversityZone)
+			assert.Empty(t, mock.CapturedBuyRequest.BEndDiversityZone, "both zones of the B-End offer the Port speed")
 		})
 	}
+}
+
+// statusError returns an API error with the given HTTP status.
+func statusError(code int) error {
+	return &megaport.ErrorResponse{Response: &http.Response{StatusCode: code}}
+}
+
+// The confirmation names a diversity zone that the command selected.
+func TestBuyDCI_ConfirmationShowsPinnedZone(t *testing.T) {
+	originalConfirm := utils.GetBuyConfirmPrompt()
+	defer utils.SetBuyConfirmPrompt(originalConfirm)
+
+	zones := map[string]string{}
+	utils.SetBuyConfirmPrompt(func(_ string, details []utils.BuyConfirmDetail, _ bool) bool {
+		for _, d := range details {
+			zones[d.Key] = d.Value
+		}
+		return true
+	})
+
+	mock := &MockSolutionService{BuyDCIResult: &megaport.BuyDCIResponse{SolutionUID: "new-dci-uid"}}
+	setupBuyMock(t, mock, func(id int) (*megaport.LocationV3, error) {
+		if id == 123 {
+			return testLocationZones(id, []int{1000}, []int{10000}), nil
+		}
+		return testLocationZones(id, []int{10000}, []int{10000}), nil
+	})
+
+	cmd := newDCICommand(t, "buy")
+	testutil.SetFlags(t, cmd, map[string]string{
+		"name": "My DCI", "a-end-location-id": "123", "b-end-location-id": "456",
+		"speed": "10000", "term": "12", "no-wait": "true",
+	})
+
+	var err error
+	output.CaptureOutput(func() {
+		err = BuyDCI(cmd, nil, true)
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "blue (the only zone with a 10000 Mbps Port)", zones["A-End Diversity Zone"])
+	assert.Equal(t, "Selected by Megaport", zones["B-End Diversity Zone"])
+}
+
+// The wait for provisioning uses the deadline of the caller when the user set
+// --timeout, and says that the DCI is ordered when the wait runs out of time.
+func TestWaitForDCIProvision_Timeout(t *testing.T) {
+	originalInterval := utils.ProvisionPollInterval
+	utils.ProvisionPollInterval = time.Millisecond
+	defer func() { utils.ProvisionPollInterval = originalInterval }()
+
+	mock := &MockSolutionService{GetSolutionResult: &megaport.Solution{UID: "dci-1", ProvisioningStatus: "DEPLOYABLE"}}
+	client := &megaport.Client{SolutionService: mock}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+
+	err := waitForDCIProvision(ctx, client, "My DCI", "dci-1", false)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+
+	output.CaptureOutput(func() {
+		err = dciWaitError("dci-1", err, true)
+	})
+	assert.Contains(t, err.Error(), "DCI dci-1 was ordered and is still provisioning. Do not order it again")
+	assert.Contains(t, err.Error(), "megaport-cli dci status dci-1")
 }

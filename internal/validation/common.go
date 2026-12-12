@@ -10,6 +10,13 @@ import (
 	"time"
 )
 
+// The diversity zones of a location. A Port in one zone and a Port in the
+// other zone do not share hardware.
+const (
+	DiversityZoneRed  = "red"
+	DiversityZoneBlue = "blue"
+)
+
 var (
 	// ValidContractTerms lists the allowed contract term durations in months.
 	// Matches the SDK's VALID_CONTRACT_TERMS; see TestValidContractTermsMatchSDK.
@@ -18,7 +25,7 @@ var (
 	ValidDCIContractTerms = []int{12, 24, 36, 48, 60}
 	// ValidDiversityZones lists the diversity zones the API accepts. An empty
 	// value is also valid: Megaport then selects the diversity zone.
-	ValidDiversityZones = []string{"red", "blue"}
+	ValidDiversityZones = []string{DiversityZoneRed, DiversityZoneBlue}
 	// ValidDCISpeeds lists the speeds in Mbps a DCI is sold at, in ascending order.
 	ValidDCISpeeds = []int{1000, 10000, 25000, 50000, 100000, 400000}
 	// DCIPortSpeeds gives, for each DCI speed, the Port speeds in Mbps that can

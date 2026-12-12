@@ -4,11 +4,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	megaport "github.com/megaport/megaportgo"
 )
 
-// MaxDCIServiceLevelReferenceLength is the longest service level reference the API accepts on a DCI.
+// MaxDCIServiceLevelReferenceLength is the longest service level reference, in characters, the API accepts on a DCI.
 const MaxDCIServiceLevelReferenceLength = 255
 
 // ValidateDCIContractTerm validates the contract term of a DCI.
@@ -37,7 +38,7 @@ func ValidateDCIName(name string) error {
 
 // ValidateDCIServiceLevelReference validates the service level reference of a DCI. An empty reference is valid.
 func ValidateDCIServiceLevelReference(reference string) error {
-	if len(reference) > MaxDCIServiceLevelReferenceLength {
+	if utf8.RuneCountInString(reference) > MaxDCIServiceLevelReferenceLength {
 		return NewValidationError("service level reference", reference,
 			fmt.Sprintf("cannot exceed %d characters", MaxDCIServiceLevelReferenceLength))
 	}

@@ -20,6 +20,9 @@ func promptRequiredInt(msg, field string, noColor bool) (int, error) {
 	return validation.ParseInt(field, strings.TrimSpace(answer))
 }
 
+// promptForDCIDetails asks for each field of a DCI order. It validates each
+// answer immediately after its prompt, so a bad answer stops the session
+// before the user answers the remaining prompts.
 func promptForDCIDetails(noColor bool) (*megaport.BuyDCIRequest, error) {
 	name, err := utils.ResourcePrompt("dci", "Enter DCI name (required): ", noColor)
 	if err != nil {
@@ -34,13 +37,26 @@ func promptForDCIDetails(noColor bool) (*megaport.BuyDCIRequest, error) {
 		return nil, err
 	}
 
+	if aEndLocationID <= 0 {
+		return nil, validation.NewValidationError("A-End location ID", aEndLocationID, "must be a positive integer")
+	}
+
 	bEndLocationID, err := promptRequiredInt("Enter B-End location ID (required): ", "B-End location ID", noColor)
 	if err != nil {
 		return nil, err
 	}
+	if bEndLocationID <= 0 {
+		return nil, validation.NewValidationError("B-End location ID", bEndLocationID, "must be a positive integer")
+	}
+	if bEndLocationID == aEndLocationID {
+		return nil, validation.NewValidationError("B-End location ID", bEndLocationID, "must be different from the A-End location ID")
+	}
 
 	speed, err := promptRequiredInt(fmt.Sprintf("Enter speed in Mbps (%s) (required): ", validation.FormatIntSlice(validation.ValidDCISpeeds)), "speed", noColor)
 	if err != nil {
+		return nil, err
+	}
+	if err := validation.ValidateDCISpeed(speed); err != nil {
 		return nil, err
 	}
 
@@ -48,6 +64,9 @@ func promptForDCIDetails(noColor bool) (*megaport.BuyDCIRequest, error) {
 		fmt.Sprintf("Enter term (%s months) (required): ", validation.FormatIntSlice(validation.ValidDCIContractTerms)),
 		"term", noColor)
 	if err != nil {
+		return nil, err
+	}
+	if err := validation.ValidateDCIContractTerm(term); err != nil {
 		return nil, err
 	}
 
@@ -67,14 +86,23 @@ func promptForDCIDetails(noColor bool) (*megaport.BuyDCIRequest, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := validation.ValidateDCIServiceLevelReference(strings.TrimSpace(serviceLevelReference)); err != nil {
+		return nil, err
+	}
 
 	aEndDiversityZone, err := utils.ResourcePrompt("dci", fmt.Sprintf("Enter %s diversity zone (%s, leave empty to let Megaport select): ", "A-End", strings.Join(validation.ValidDiversityZones, "/")), noColor)
 	if err != nil {
 		return nil, err
 	}
+	if err := validation.ValidateDiversityZone("A-End diversity zone", validation.NormalizeDiversityZone(aEndDiversityZone)); err != nil {
+		return nil, err
+	}
 
 	bEndDiversityZone, err := utils.ResourcePrompt("dci", fmt.Sprintf("Enter %s diversity zone (%s, leave empty to let Megaport select): ", "B-End", strings.Join(validation.ValidDiversityZones, "/")), noColor)
 	if err != nil {
+		return nil, err
+	}
+	if err := validation.ValidateDiversityZone("B-End diversity zone", validation.NormalizeDiversityZone(bEndDiversityZone)); err != nil {
 		return nil, err
 	}
 

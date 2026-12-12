@@ -2,6 +2,7 @@ package dci
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/megaport/megaport-cli/internal/utils"
@@ -69,7 +70,16 @@ func TestPromptForDCIDetails(t *testing.T) {
 		{"empty speed", []string{"My DCI", "123", "456", ""}, "speed is required"},
 		{"empty term", []string{"My DCI", "123", "456", "10000", ""}, "term is required"},
 		{"invalid auto-renew", []string{"My DCI", "123", "456", "10000", "12", "maybe"}, "maybe"},
-		{"invalid term", []string{"My DCI", "123", "456", "10000", "1", "", "", "", ""}, "contract term"},
+		// Each of these answers is refused immediately after its prompt. A later
+		// prompt fails the test with "unexpected prompt call".
+		{"A-End location not positive", []string{"My DCI", "0"}, "A-End location ID"},
+		{"B-End location not positive", []string{"My DCI", "123", "-1"}, "B-End location ID"},
+		{"same location at both ends", []string{"My DCI", "123", "123"}, "must be different from the A-End location ID"},
+		{"invalid speed", []string{"My DCI", "123", "456", "40000"}, "must be one of"},
+		{"invalid term", []string{"My DCI", "123", "456", "10000", "1"}, "contract term"},
+		{"service level reference too long", []string{"My DCI", "123", "456", "10000", "12", "", strings.Repeat("x", 256)}, "service level reference"},
+		{"invalid A-End diversity zone", []string{"My DCI", "123", "456", "10000", "12", "", "", "green"}, "A-End diversity zone"},
+		{"invalid B-End diversity zone", []string{"My DCI", "123", "456", "10000", "12", "", "", "", "green"}, "B-End diversity zone"},
 		{"prompt error on the name", []string{"ERROR"}, "simulated prompt error"},
 		{"prompt error on the term", []string{"My DCI", "123", "456", "10000", "ERROR"}, "simulated prompt error"},
 		{"prompt error on the reference", []string{"My DCI", "123", "456", "10000", "12", "", "ERROR"}, "simulated prompt error"},
