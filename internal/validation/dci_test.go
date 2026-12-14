@@ -106,7 +106,9 @@ func TestNormalizeDiversityZone(t *testing.T) {
 
 // Each DCI speed has Port speeds that can carry it, and the table has no other speed.
 func TestDCIPortSpeeds(t *testing.T) {
-	assert.Len(t, DCIPortSpeeds, len(ValidDCISpeeds))
+	// ValidDCISpeeds comes from the table. This list is the copy that fails
+	// the test when a speed is added to, or removed from, the table.
+	assert.Equal(t, []int{1000, 10000, 25000, 50000, 100000, 400000}, ValidDCISpeeds)
 	for _, speed := range ValidDCISpeeds {
 		carriers := DCIPortSpeeds[speed]
 		assert.NotEmpty(t, carriers, "speed %d", speed)

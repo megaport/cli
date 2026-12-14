@@ -113,11 +113,11 @@ func TestBuyDCI(t *testing.T) {
 	originalInterval := utils.ProvisionPollInterval
 	utils.ProvisionPollInterval = time.Millisecond
 	originalConfirm := utils.GetBuyConfirmPrompt()
-	originalGrace := dciNotFoundGrace
+	originalMaxRetries, originalNoRetry := utils.MaxRetries, utils.NoRetry
 	defer func() {
 		utils.ProvisionPollInterval = originalInterval
 		utils.SetBuyConfirmPrompt(originalConfirm)
-		dciNotFoundGrace = originalGrace
+		utils.MaxRetries, utils.NoRetry = originalMaxRetries, originalNoRetry
 	}()
 
 	tests := []struct {
@@ -125,8 +125,9 @@ func TestBuyDCI(t *testing.T) {
 		flags     map[string]string
 		confirm   bool
 		setupMock func(*MockSolutionService)
-		// notFoundGrace replaces dciNotFoundGrace for the test, when it is set.
-		notFoundGrace *time.Duration
+		// maxRetries and noRetry are the --max-retries and --no-retry of the test.
+		maxRetries    int
+		noRetry       bool
 		expectedError string
 		expectedOut   string
 		expectBuy     bool
@@ -246,13 +247,13 @@ func TestBuyDCI(t *testing.T) {
 			expectBuy:     true,
 		},
 		{
-			name:    "empty response",
+			name:    "no response and no error",
 			flags:   buyDCIFlags,
 			confirm: true,
 			setupMock: func(m *MockSolutionService) {
 				m.BuyDCIResult = nil
 			},
-			expectedError: "empty response from API",
+			expectedError: "was ordered but no UID returned. Do not order it again",
 			expectBuy:     true,
 		},
 		{
@@ -276,92 +277,83 @@ func TestBuyDCI(t *testing.T) {
 			expectBuy:     true,
 		},
 		{
-			name:    "transient errors while polling do not stop the wait",
-			flags:   buyDCIFlags,
-			confirm: true,
+			// With the retry for idempotent calls in place of the order-once
+			// retry, the 503 is sent again and the user can get two DCIs.
+			name:       "server error on the order call is not sent again",
+			flags:      buyDCIFlags,
+			confirm:    true,
+			maxRetries: 3,
 			setupMock: func(m *MockSolutionService) {
-				m.GetSolutionErrs = []error{notFoundError(), statusError(http.StatusTooManyRequests), statusError(http.StatusBadGateway)}
+				m.BuyDCIErr = statusError(http.StatusServiceUnavailable)
 			},
-			expectedOut: "new-dci-uid",
-			expectBuy:   true,
-			check: func(t *testing.T, m *MockSolutionService) {
-				assert.Equal(t, 4, m.GetSolutionCallCount)
-			},
-		},
-		{
-			name:    "404 responses in the grace period do not stop the wait",
-			flags:   buyDCIFlags,
-			confirm: true,
-			setupMock: func(m *MockSolutionService) {
-				m.GetSolutionErrs = []error{notFoundError(), notFoundError(), notFoundError(), notFoundError(), notFoundError(), notFoundError()}
-			},
-			expectedOut: "new-dci-uid",
-			expectBuy:   true,
-			check: func(t *testing.T, m *MockSolutionService) {
-				assert.Equal(t, 7, m.GetSolutionCallCount)
-			},
-		},
-		{
-			name:    "404 responses after the grace period stop the wait",
-			flags:   buyDCIFlags,
-			confirm: true,
-			setupMock: func(m *MockSolutionService) {
-				m.GetSolutionErr = notFoundError()
-			},
-			notFoundGrace: new(time.Duration),
-			expectedError: "DCI new-dci-uid was ordered, but the wait for provisioning failed",
+			expectedError: "is not known",
 			expectBuy:     true,
 			check: func(t *testing.T, m *MockSolutionService) {
-				assert.Equal(t, maxDCIPollErrors+1, m.GetSolutionCallCount)
+				assert.Equal(t, 1, m.MutationCallCount, "one order call")
 			},
 		},
 		{
-			name:    "network errors while polling do not stop the wait",
-			flags:   buyDCIFlags,
-			confirm: true,
+			name:       "status read is tried again after a rate limit",
+			flags:      buyDCIFlags,
+			confirm:    true,
+			maxRetries: 2,
 			setupMock: func(m *MockSolutionService) {
-				m.GetSolutionErrs = []error{
-					&url.Error{Op: "Get", URL: "https://api.example", Err: syscall.ECONNRESET},
-					&net.DNSError{Err: "no such host", Name: "api.example"},
-					io.ErrUnexpectedEOF,
-				}
+				m.GetSolutionErrs = []error{rateLimitError(), rateLimitError()}
 			},
 			expectedOut: "new-dci-uid",
 			expectBuy:   true,
 			check: func(t *testing.T, m *MockSolutionService) {
-				assert.Equal(t, 4, m.GetSolutionCallCount)
+				assert.Equal(t, 3, m.GetSolutionCallCount)
 			},
 		},
 		{
-			name:    "too many network errors in a row stop the wait",
-			flags:   buyDCIFlags,
-			confirm: true,
+			name:       "status read stops after --max-retries",
+			flags:      buyDCIFlags,
+			confirm:    true,
+			maxRetries: 1,
 			setupMock: func(m *MockSolutionService) {
-				m.GetSolutionErr = &url.Error{Op: "Get", URL: "https://api.example", Err: syscall.ECONNRESET}
+				m.GetSolutionErr = rateLimitError()
 			},
 			expectedError: "DCI new-dci-uid was ordered, but the wait for provisioning failed",
 			expectBuy:     true,
 			check: func(t *testing.T, m *MockSolutionService) {
-				assert.Equal(t, maxDCIPollErrors+1, m.GetSolutionCallCount)
+				assert.Equal(t, 2, m.GetSolutionCallCount)
 			},
 		},
 		{
-			name:    "too many transient errors in a row stop the wait",
-			flags:   buyDCIFlags,
-			confirm: true,
+			name:       "--no-retry gives one status read",
+			flags:      buyDCIFlags,
+			confirm:    true,
+			maxRetries: 3,
+			noRetry:    true,
 			setupMock: func(m *MockSolutionService) {
 				m.GetSolutionErr = statusError(http.StatusServiceUnavailable)
 			},
 			expectedError: "DCI new-dci-uid was ordered, but the wait for provisioning failed",
 			expectBuy:     true,
 			check: func(t *testing.T, m *MockSolutionService) {
-				assert.Equal(t, maxDCIPollErrors+1, m.GetSolutionCallCount)
+				assert.Equal(t, 1, m.GetSolutionCallCount)
 			},
 		},
 		{
-			name:    "error that is not transient stops the wait on the first poll",
-			flags:   buyDCIFlags,
-			confirm: true,
+			name:       "404 on a status read stops the wait",
+			flags:      buyDCIFlags,
+			confirm:    true,
+			maxRetries: 3,
+			setupMock: func(m *MockSolutionService) {
+				m.GetSolutionErr = statusError(http.StatusNotFound)
+			},
+			expectedError: "DCI new-dci-uid was ordered, but the wait for provisioning failed",
+			expectBuy:     true,
+			check: func(t *testing.T, m *MockSolutionService) {
+				assert.Equal(t, 1, m.GetSolutionCallCount)
+			},
+		},
+		{
+			name:       "error that is not transient stops the wait on the first poll",
+			flags:      buyDCIFlags,
+			confirm:    true,
+			maxRetries: 3,
 			setupMock: func(m *MockSolutionService) {
 				m.GetSolutionErr = statusError(http.StatusForbidden)
 			},
@@ -419,10 +411,7 @@ func TestBuyDCI(t *testing.T) {
 			}
 			locations := setupBuyMock(t, mock, nil)
 			utils.SetBuyConfirmPrompt(func(string, []utils.BuyConfirmDetail, bool) bool { return tt.confirm })
-			dciNotFoundGrace = originalGrace
-			if tt.notFoundGrace != nil {
-				dciNotFoundGrace = *tt.notFoundGrace
-			}
+			utils.MaxRetries, utils.NoRetry = tt.maxRetries, tt.noRetry
 
 			cmd := newDCICommand(t, "buy")
 			testutil.SetFlags(t, cmd, tt.flags)
@@ -799,6 +788,45 @@ func statusError(code int) error {
 	}}
 }
 
+// rateLimitError returns a 429 that tells the client to try again with no
+// delay, so a test of the retry does not sleep.
+func rateLimitError() error {
+	return &megaport.ErrorResponse{Response: &http.Response{
+		StatusCode: http.StatusTooManyRequests,
+		Header:     http.Header{"Retry-After": []string{"0"}},
+		Request:    &http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/test"}},
+	}}
+}
+
+// The B-End with no diversity zone gets the zone that offers the Port speed,
+// when only one zone of its location does. The A-End is not changed.
+func TestBuyDCI_PinsBEndDiversityZone(t *testing.T) {
+	mock := &MockSolutionService{BuyDCIResult: &megaport.BuyDCIResponse{SolutionUID: "new-dci-uid"}}
+	setupBuyMock(t, mock, func(id int) (*megaport.LocationV3, error) {
+		if id == 456 {
+			return testLocationZones(id, []int{1000}, []int{10000}), nil
+		}
+		return testLocationZones(id, []int{10000}, []int{10000}), nil
+	})
+
+	cmd := newDCICommand(t, "buy")
+	testutil.SetFlags(t, cmd, map[string]string{
+		"name": "My DCI", "a-end-location-id": "123", "b-end-location-id": "456",
+		"speed": "10000", "term": "12", "no-wait": "true", "yes": "true",
+	})
+
+	var err error
+	out := output.CaptureOutput(func() {
+		err = BuyDCI(cmd, nil, true)
+	})
+
+	require.NoError(t, err)
+	require.NotNil(t, mock.CapturedBuyRequest)
+	assert.Equal(t, "blue", mock.CapturedBuyRequest.BEndDiversityZone)
+	assert.Empty(t, mock.CapturedBuyRequest.AEndDiversityZone, "both zones of the A-End offer the Port speed")
+	assert.Contains(t, out, "B-End diversity zone: blue (the only zone with a 10000 Mbps Port)")
+}
+
 // The confirmation names a diversity zone that the command selected.
 func TestBuyDCI_ConfirmationShowsPinnedZone(t *testing.T) {
 	originalConfirm := utils.GetBuyConfirmPrompt()
@@ -934,17 +962,6 @@ func TestDCIOrderMayBePlaced(t *testing.T) {
 			assert.Equal(t, tt.want, dciOrderMayBePlaced(tt.err))
 		})
 	}
-}
-
-// The end of the context of the wait is not a transient error, because each
-// later status read fails the same way.
-func TestIsTransientDCIPollError_ContextEnd(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	assert.True(t, isTransientDCIPollError(ctx, context.DeadlineExceeded), "timeout of one request")
-	assert.False(t, isTransientDCIPollError(ctx, context.Canceled))
-	cancel()
-	assert.False(t, isTransientDCIPollError(ctx, statusError(http.StatusBadGateway)))
-	assert.False(t, isTransientDCIPollError(ctx, io.EOF))
 }
 
 // The timeout of the command starts after the prompts, so the time that the

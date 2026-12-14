@@ -5,7 +5,9 @@ package validation
 
 import (
 	"fmt"
+	"maps"
 	"net"
+	"slices"
 	"strings"
 	"time"
 )
@@ -26,13 +28,14 @@ var (
 	// ValidDiversityZones lists the diversity zones the API accepts. An empty
 	// value is also valid: Megaport then selects the diversity zone.
 	ValidDiversityZones = []string{DiversityZoneRed, DiversityZoneBlue}
-	// ValidDCISpeeds lists the speeds in Mbps a DCI is sold at, in ascending order.
-	ValidDCISpeeds = []int{1000, 10000, 25000, 50000, 100000, 400000}
+	// ValidDCISpeeds lists the speeds in Mbps a DCI is sold at, in ascending
+	// order. It comes from DCIPortSpeeds, so the two cannot differ.
+	ValidDCISpeeds = slices.Sorted(maps.Keys(DCIPortSpeeds))
 	// DCIPortSpeeds gives, for each DCI speed, the Port speeds in Mbps that can
 	// carry it, smallest first. The speed of a DCI is the rate limit of its VXC,
 	// so it is not always a Port speed: a 25000 Mbps DCI uses 100000 Mbps Ports.
 	// No API supplies this table, so it is a copy of the table the Portal holds.
-	// Change it, and ValidDCISpeeds, when the DCI product changes.
+	// Change it when the DCI product changes.
 	DCIPortSpeeds = map[int][]int{
 		1000:   {1000, 10000},
 		10000:  {10000},

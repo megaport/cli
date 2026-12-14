@@ -4,13 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"slices"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/megaport/megaport-cli/internal/base/exitcodes"
 	"github.com/megaport/megaport-cli/internal/base/output"
@@ -135,13 +133,9 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 		return err
 	}
 
-	if resp == nil {
-		spinner.Stop()
-		output.PrintError("DCI buy returned an empty API response", noColor)
-		return fmt.Errorf("empty response from API")
-	}
-
-	if resp.SolutionUID == "" {
+	// The order call returned no error, so the API accepted the order. A
+	// response with no UID, or no response, does not change that.
+	if resp == nil || resp.SolutionUID == "" {
 		spinner.Stop()
 		return dciOrderedWithoutUID(req.Name, noColor)
 	}
@@ -212,70 +206,29 @@ func dciWaitError(uid string, err error, noColor bool) error {
 	return err
 }
 
-// maxDCIPollErrors is how many status reads in a row can fail with a transient
-// error before the wait for provisioning stops.
-const maxDCIPollErrors = 3
-
-// dciNotFoundGrace is how long after the order a 404 from a status read does
-// not count as a failed read, because the API does not always show a DCI
-// immediately after the order. It is a variable so that tests can change it.
-var dciNotFoundGrace = 2 * time.Minute
-
-// isTransientDCIPollError says if a failed status read of a new DCI can
-// succeed on the next poll: a rate limit, a server error, a 404, or a network
-// error. An error that comes from the end of ctx is not transient, because
-// each later read fails the same way.
-func isTransientDCIPollError(ctx context.Context, err error) bool {
-	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
-		return false
-	}
-	var apiErr *megaport.ErrorResponse
-	if errors.As(err, &apiErr) {
-		if apiErr.Response == nil {
-			return false
-		}
-		code := apiErr.Response.StatusCode
-		return code == http.StatusNotFound || code == http.StatusTooManyRequests || code >= http.StatusInternalServerError
-	}
-	// A status read changes nothing, so it is safe to read again after a
-	// network error. ctx is not at its end, so a deadline here is the timeout
-	// of one request.
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
-		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.EPIPE) {
-		return true
-	}
-	var netErr net.Error
-	return errors.As(err, &netErr)
-}
-
 // waitForDCIProvision polls the DCI's status until it is provisioned. With
 // capWait, DefaultProvisionTimeout bounds the wait. Without it, only the
 // deadline of ctx bounds the wait, which is the --timeout of the user. The API
 // rolls the status up from the members, so the DCI is ready only when both
 // Ports and the VXC are ready. It runs after the order is placed, so it must
-// never be wrapped in an order-submission retry.
+// never be wrapped in an order-submission retry. A status read changes
+// nothing, so each read uses the retry for idempotent calls, which obeys
+// --no-retry and --max-retries.
 func waitForDCIProvision(ctx context.Context, client *megaport.Client, name, uid string, capWait bool) error {
 	if capWait {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, utils.DefaultProvisionTimeout)
 		defer cancel()
 	}
-	start := time.Now()
-	pollErrors := 0
 	return utils.WaitForProvision(ctx, "DCI", name, uid, func(ctx context.Context) (string, error) {
-		dci, err := client.SolutionService.GetSolution(ctx, uid)
-		if err != nil {
-			// An empty status is not ready and not failed, so the wait continues.
-			if isDCINotFound(err) && ctx.Err() == nil && time.Since(start) < dciNotFoundGrace {
-				return "", nil
-			}
-			pollErrors++
-			if isTransientDCIPollError(ctx, err) && pollErrors <= maxDCIPollErrors {
-				return "", nil
-			}
+		var dci *megaport.Solution
+		if err := utils.WithIdempotentRetry(ctx, func(ctx context.Context) error {
+			var e error
+			dci, e = client.SolutionService.GetSolution(ctx, uid)
+			return e
+		}); err != nil {
 			return "", err
 		}
-		pollErrors = 0
 		if dci == nil {
 			return "", fmt.Errorf("DCI %s not found while waiting for provisioning", uid)
 		}
@@ -387,13 +340,8 @@ func selectDCIPortSpeed(ctx context.Context, client *megaport.Client, req *megap
 		{label: "B-End", locationID: req.BEndLocationID, zone: req.BEndDiversityZone},
 	}
 
-	// ValidateDCIRequest refuses a speed that is not in the table. This guard
-	// keeps the errors below correct for a caller that does not validate.
+	// newDCIRequest validates the speed, so the table has an entry for it.
 	carriers := validation.DCIPortSpeeds[req.RateLimit]
-	if len(carriers) == 0 {
-		return ends, 0, exitcodes.NewUsageError(fmt.Errorf("a DCI is not sold at %d Mbps. The speeds are %s Mbps",
-			req.RateLimit, validation.FormatIntSlice(validation.ValidDCISpeeds)))
-	}
 
 	// One read of the location list gives both locations. The SDK has no read
 	// of one location: GetLocationByIDV3 also reads the full list.
