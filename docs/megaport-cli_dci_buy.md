@@ -26,7 +26,7 @@ This command orders a Port at each end and a VXC between them as one item. The s
   - If you omit the diversity zone of a Port, Megaport selects the diversity zone. When only one zone of the location offers the Port speed, the command orders the Port in that zone
   - The A-End and the B-End must be in different locations
   - Both locations must offer a Port that can carry the speed. The command checks this before it places the order
-  - The Ports of a DCI can be larger than the DCI speed. The confirmation shows the Port speed before you order
+  - The Ports of a DCI can be larger than the DCI speed. The confirmation shows the Port speed before you order. Without a confirmation, the command prints the Port speed before it orders
 
 ### Example Usage
 

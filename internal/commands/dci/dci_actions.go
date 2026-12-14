@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/megaport/megaport-cli/internal/base/exitcodes"
 	"github.com/megaport/megaport-cli/internal/base/output"
@@ -35,13 +39,15 @@ func buildDCIRequest(cmd *cobra.Command, noColor bool) (*megaport.BuyDCIRequest,
 }
 
 func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
-	ctx, cancel := utils.ContextFromCmdWithDefault(cmd, utils.DefaultMutationTimeout)
-	defer cancel()
-
+	// The prompts use no context. The timeout starts after the input is
+	// complete, so the time that the user takes at the prompts does not count.
 	req, err := buildDCIRequest(cmd, noColor)
 	if err != nil {
 		return err
 	}
+
+	ctx, cancel := utils.ContextFromCmdWithDefault(cmd, utils.DefaultMutationTimeout)
+	defer cancel()
 
 	// Flag read errors are intentionally ignored — flags are registered by the command builder.
 	noWait, _ := cmd.Flags().GetBool("no-wait")
@@ -92,6 +98,16 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 			output.PrintInfo("Purchase cancelled", noColor)
 			return exitcodes.New(exitcodes.Cancelled, fmt.Errorf("cancelled by user"))
 		}
+		// The time that the user takes at the confirmation does not count
+		// against the timeout of the order and the wait.
+		cancel()
+		ctx, cancel = utils.ContextFromCmdWithDefault(cmd, utils.DefaultMutationTimeout)
+		defer cancel()
+	} else {
+		// No confirmation shows what the command selected, so print it.
+		output.PrintInfo("Ordering DCI %q at %d Mbps with %d Mbps Ports. A-End diversity zone: %s. B-End diversity zone: %s",
+			noColor, req.Name, req.RateLimit, req.PortSpeed,
+			ends[0].zoneLabel(req.PortSpeed), ends[1].zoneLabel(req.PortSpeed))
 	}
 
 	var spinner *output.Spinner
@@ -111,6 +127,9 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 		if errors.Is(err, megaport.ErrDCIOrderResponseMissingSolution) {
 			// The SDK returns this error after the API accepts the order.
 			return dciOrderedWithoutUID(req.Name, noColor)
+		}
+		if dciOrderMayBePlaced(err) {
+			return dciOrderResultUnknown(req.Name, err, noColor)
 		}
 		output.PrintError("Failed to buy DCI: %v", noColor, err)
 		return err
@@ -152,6 +171,34 @@ func dciOrderedWithoutUID(name string, noColor bool) error {
 	return err
 }
 
+// dciOrderMayBePlaced says if the API can have accepted an order whose call
+// failed. An order that the user sends again is billed again, so only an error
+// that proves the API did not accept the order returns false: an API refusal
+// (a status below 500), or a request that did not leave the client. A server
+// error, a response that the SDK cannot read, a timeout, and a connection that
+// broke after the request was sent do not prove it.
+func dciOrderMayBePlaced(err error) bool {
+	var apiErr *megaport.ErrorResponse
+	if errors.As(err, &apiErr) {
+		return apiErr.Response != nil && apiErr.Response.StatusCode >= http.StatusInternalServerError
+	}
+	if errors.Is(err, megaport.ErrBuyDCIRequestNil) || errors.Is(err, syscall.ECONNREFUSED) {
+		return false
+	}
+	// A failed name lookup stops the request before the client sends it.
+	var dnsErr *net.DNSError
+	return !errors.As(err, &dnsErr)
+}
+
+// dciOrderResultUnknown reports an order call that failed in a way that does
+// not show if the API accepted the order. The message tells the user to check
+// before a second order, because an accepted order is billed.
+func dciOrderResultUnknown(name string, err error, noColor bool) error {
+	err = fmt.Errorf("the result of the order for DCI %q is not known: %w. The order is possibly placed. Do not order it again before you check — %s", name, err, dciListHint)
+	output.PrintError("%v", noColor, err)
+	return err
+}
+
 // dciWaitError reports a wait for provisioning that did not end with a
 // provisioned DCI. The order is already placed, so the message says so. A wait
 // that ran out of time is not a failed DCI: the DCI continues to provision.
@@ -169,16 +216,36 @@ func dciWaitError(uid string, err error, noColor bool) error {
 // error before the wait for provisioning stops.
 const maxDCIPollErrors = 3
 
+// dciNotFoundGrace is how long after the order a 404 from a status read does
+// not count as a failed read, because the API does not always show a DCI
+// immediately after the order. It is a variable so that tests can change it.
+var dciNotFoundGrace = 2 * time.Minute
+
 // isTransientDCIPollError says if a failed status read of a new DCI can
-// succeed on the next poll: a rate limit, a server error, or a 404, because
-// the API does not always show a DCI immediately after the order.
-func isTransientDCIPollError(err error) bool {
-	var apiErr *megaport.ErrorResponse
-	if !errors.As(err, &apiErr) || apiErr.Response == nil {
+// succeed on the next poll: a rate limit, a server error, a 404, or a network
+// error. An error that comes from the end of ctx is not transient, because
+// each later read fails the same way.
+func isTransientDCIPollError(ctx context.Context, err error) bool {
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 		return false
 	}
-	code := apiErr.Response.StatusCode
-	return code == http.StatusNotFound || code == http.StatusTooManyRequests || code >= http.StatusInternalServerError
+	var apiErr *megaport.ErrorResponse
+	if errors.As(err, &apiErr) {
+		if apiErr.Response == nil {
+			return false
+		}
+		code := apiErr.Response.StatusCode
+		return code == http.StatusNotFound || code == http.StatusTooManyRequests || code >= http.StatusInternalServerError
+	}
+	// A status read changes nothing, so it is safe to read again after a
+	// network error. ctx is not at its end, so a deadline here is the timeout
+	// of one request.
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.EPIPE) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr)
 }
 
 // waitForDCIProvision polls the DCI's status until it is provisioned. With
@@ -193,13 +260,17 @@ func waitForDCIProvision(ctx context.Context, client *megaport.Client, name, uid
 		ctx, cancel = context.WithTimeout(ctx, utils.DefaultProvisionTimeout)
 		defer cancel()
 	}
+	start := time.Now()
 	pollErrors := 0
 	return utils.WaitForProvision(ctx, "DCI", name, uid, func(ctx context.Context) (string, error) {
 		dci, err := client.SolutionService.GetSolution(ctx, uid)
 		if err != nil {
+			// An empty status is not ready and not failed, so the wait continues.
+			if isDCINotFound(err) && ctx.Err() == nil && time.Since(start) < dciNotFoundGrace {
+				return "", nil
+			}
 			pollErrors++
-			if isTransientDCIPollError(err) && pollErrors <= maxDCIPollErrors {
-				// An empty status is not ready and not failed, so the wait continues.
+			if isTransientDCIPollError(ctx, err) && pollErrors <= maxDCIPollErrors {
 				return "", nil
 			}
 			return "", err
@@ -303,7 +374,7 @@ func dciEndPortSpeeds(location *megaport.LocationV3, zone string) ([]int, bool) 
 	return speeds, true
 }
 
-// selectDCIPortSpeed reads both locations of a DCI order and returns both ends
+// selectDCIPortSpeed reads the locations of a DCI order and returns both ends
 // and the speed of their Ports: the smallest Port speed that can carry the DCI
 // speed (req.RateLimit) and that both ends offer. Both Ports of a DCI have the
 // same speed. An end with a diversity zone offers only the Port speeds of that
@@ -324,25 +395,25 @@ func selectDCIPortSpeed(ctx context.Context, client *megaport.Client, req *megap
 			req.RateLimit, validation.FormatIntSlice(validation.ValidDCISpeeds)))
 	}
 
-	// The two location IDs are different, because validation.ValidateDCIRequest
-	// refuses the same location at both ends. So each read is for a different
-	// location.
+	// One read of the location list gives both locations. The SDK has no read
+	// of one location: GetLocationByIDV3 also reads the full list.
+	locations, err := client.LocationService.ListLocationsV3(ctx)
+	if err != nil {
+		// A failed read, a 404 included, is not a mistake in the input. The list
+		// has no ID in its path, so a 404 means a wrong endpoint or environment.
+		return ends, 0, fmt.Errorf("failed to read the locations: %w", err)
+	}
+
 	for i := range ends {
 		end := &ends[i]
-		location, err := client.LocationService.GetLocationByIDV3(ctx, end.locationID)
-		if err != nil {
-			err = fmt.Errorf("failed to read %s location %d: %w", end.label, end.locationID, err)
-			// The SDK lists the locations and returns ErrLocationNotFound when the
-			// ID is not in the list. It returns no 404 for this.
-			if errors.Is(err, megaport.ErrLocationNotFound) || isDCINotFound(err) {
-				// A location ID that does not exist is a mistake in the input.
-				return ends, 0, exitcodes.NewUsageError(err)
-			}
-			return ends, 0, err
-		}
-		if location == nil {
+		idx := slices.IndexFunc(locations, func(l *megaport.LocationV3) bool {
+			return l != nil && l.ID == end.locationID
+		})
+		if idx < 0 {
+			// A location ID that does not exist is a mistake in the input.
 			return ends, 0, exitcodes.NewUsageError(fmt.Errorf("no %s location found with ID: %d", end.label, end.locationID))
 		}
+		location := locations[idx]
 		end.name = location.Name
 		end.apiLoc = location
 

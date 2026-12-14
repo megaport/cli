@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/megaport/megaport-cli/internal/base/exitcodes"
 	"github.com/megaport/megaport-cli/internal/utils"
 	"github.com/megaport/megaport-cli/internal/validation"
 	megaport "github.com/megaport/megaportgo"
@@ -15,11 +16,18 @@ func promptRequiredInt(msg, field string, noColor bool) (int, error) {
 		return 0, err
 	}
 	if strings.TrimSpace(answer) == "" {
-		return 0, fmt.Errorf("%s is required", field)
+		return 0, exitcodes.NewUsageError(fmt.Errorf("%s is required", field))
 	}
-	return validation.ParseInt(field, strings.TrimSpace(answer))
+	n, err := validation.ParseInt(field, strings.TrimSpace(answer))
+	if err != nil {
+		return 0, exitcodes.NewUsageError(err)
+	}
+	return n, nil
 }
 
+// An answer that the command refuses is a mistake in the input, so each such
+// error has the usage exit code, as it has with flags and with JSON.
+//
 // promptForDCIDetails asks for each field of a DCI order. It validates each
 // answer immediately after its prompt, so a bad answer stops the session
 // before the user answers the remaining prompts.
@@ -29,7 +37,7 @@ func promptForDCIDetails(noColor bool) (*megaport.BuyDCIRequest, error) {
 		return nil, err
 	}
 	if strings.TrimSpace(name) == "" {
-		return nil, fmt.Errorf("DCI name is required")
+		return nil, exitcodes.NewUsageError(fmt.Errorf("DCI name is required"))
 	}
 
 	aEndLocationID, err := promptRequiredInt("Enter A-End location ID (required): ", "A-End location ID", noColor)
@@ -78,7 +86,7 @@ func promptForDCIDetails(noColor bool) (*megaport.BuyDCIRequest, error) {
 	if strings.TrimSpace(autoRenewStr) != "" {
 		autoRenew, err = utils.ParseYesNo(autoRenewStr)
 		if err != nil {
-			return nil, err
+			return nil, exitcodes.NewUsageError(err)
 		}
 	}
 

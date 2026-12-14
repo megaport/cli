@@ -1,11 +1,14 @@
 package dci
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/megaport/megaport-cli/internal/base/exitcodes"
 	"github.com/megaport/megaport-cli/internal/utils"
+	"github.com/megaport/megaport-cli/internal/validation"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -92,6 +95,36 @@ func TestPromptForDCIDetails(t *testing.T) {
 			_, err := promptForDCIDetails(true)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.expected)
+		})
+	}
+
+	// An answer that the command refuses has the usage exit code, as the same
+	// input has with flags and with JSON.
+	usageTests := []struct {
+		name      string
+		responses []string
+	}{
+		{"empty name", []string{" "}},
+		{"empty A-End location", []string{"My DCI", ""}},
+		{"A-End location not a number", []string{"My DCI", "abc"}},
+		{"A-End location not positive", []string{"My DCI", "0"}},
+		{"invalid speed", []string{"My DCI", "123", "456", "40000"}},
+		{"invalid term", []string{"My DCI", "123", "456", "10000", "1"}},
+		{"invalid auto-renew", []string{"My DCI", "123", "456", "10000", "12", "maybe"}},
+		{"invalid A-End diversity zone", []string{"My DCI", "123", "456", "10000", "12", "", "", "green"}},
+	}
+	for _, tt := range usageTests {
+		t.Run("usage exit code: "+tt.name, func(t *testing.T) {
+			utils.SetResourcePrompt(mockPromptSequence(tt.responses...))
+
+			_, err := promptForDCIDetails(true)
+			require.Error(t, err)
+			// The command maps a CLIError with the usage code, and each
+			// ValidationError, to the usage exit code.
+			var cliErr *exitcodes.CLIError
+			var validationErr *validation.ValidationError
+			usage := (errors.As(err, &cliErr) && cliErr.Code == exitcodes.Usage) || errors.As(err, &validationErr)
+			assert.True(t, usage, "error %q must have the usage exit code", err)
 		})
 	}
 }

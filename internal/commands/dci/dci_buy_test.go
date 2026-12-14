@@ -2,9 +2,15 @@ package dci
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
+	"net"
 	"net/http"
+	"net/url"
+	"syscall"
 	"testing"
 	"time"
 
@@ -13,6 +19,7 @@ import (
 	"github.com/megaport/megaport-cli/internal/testutil"
 	"github.com/megaport/megaport-cli/internal/utils"
 	megaport "github.com/megaport/megaportgo"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,20 +27,41 @@ import (
 // locationReader gives the result of a location read by ID.
 type locationReader func(id int) (*megaport.LocationV3, error)
 
-// fakeLocationService answers GetLocationByIDV3 with a locationReader. A call
-// to another method of megaport.LocationService panics on the nil interface.
+// testLocationIDs are the location IDs that the buy tests order at.
+var testLocationIDs = []int{1, 2, 11, 22, 123, 456}
+
+// fakeLocationService answers ListLocationsV3 with the locations that a
+// locationReader gives for testLocationIDs. A call to another method of
+// megaport.LocationService panics on the nil interface.
 type fakeLocationService struct {
 	megaport.LocationService
-	read locationReader
+	read      locationReader
+	listCalls int
 }
 
-func (f *fakeLocationService) GetLocationByIDV3(_ context.Context, id int) (*megaport.LocationV3, error) {
-	return f.read(id)
+// ListLocationsV3 lists the location of each test ID. A read that returns
+// megaport.ErrLocationNotFound leaves the location out of the list. Another
+// error fails the list.
+func (f *fakeLocationService) ListLocationsV3(context.Context) ([]*megaport.LocationV3, error) {
+	f.listCalls++
+	var locations []*megaport.LocationV3
+	for _, id := range testLocationIDs {
+		location, err := f.read(id)
+		if errors.Is(err, megaport.ErrLocationNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		locations = append(locations, location)
+	}
+	return locations, nil
 }
 
 // setupBuyMock logs in with the given mock and with the given location read
 // for the length of a test. A nil read makes every location offer every Port speed in both diversity zones.
-func setupBuyMock(t *testing.T, mock *MockSolutionService, read locationReader) {
+// It returns the location service, so a test can count the reads of the list.
+func setupBuyMock(t *testing.T, mock *MockSolutionService, read locationReader) *fakeLocationService {
 	t.Helper()
 	if read == nil {
 		read = func(id int) (*megaport.LocationV3, error) {
@@ -41,10 +69,12 @@ func setupBuyMock(t *testing.T, mock *MockSolutionService, read locationReader) 
 			return testLocationZones(id, all, all), nil
 		}
 	}
+	locations := &fakeLocationService{read: read}
 	t.Cleanup(testutil.SetupLogin(func(c *megaport.Client) {
 		c.SolutionService = mock
-		c.LocationService = &fakeLocationService{read: read}
+		c.LocationService = locations
 	}))
+	return locations
 }
 
 // testLocation returns a location that offers the given Port speeds in its red zone.
@@ -83,16 +113,20 @@ func TestBuyDCI(t *testing.T) {
 	originalInterval := utils.ProvisionPollInterval
 	utils.ProvisionPollInterval = time.Millisecond
 	originalConfirm := utils.GetBuyConfirmPrompt()
+	originalGrace := dciNotFoundGrace
 	defer func() {
 		utils.ProvisionPollInterval = originalInterval
 		utils.SetBuyConfirmPrompt(originalConfirm)
+		dciNotFoundGrace = originalGrace
 	}()
 
 	tests := []struct {
-		name          string
-		flags         map[string]string
-		confirm       bool
-		setupMock     func(*MockSolutionService)
+		name      string
+		flags     map[string]string
+		confirm   bool
+		setupMock func(*MockSolutionService)
+		// notFoundGrace replaces dciNotFoundGrace for the test, when it is set.
+		notFoundGrace *time.Duration
 		expectedError string
 		expectedOut   string
 		expectBuy     bool
@@ -173,9 +207,42 @@ func TestBuyDCI(t *testing.T) {
 			flags:   buyDCIFlags,
 			confirm: true,
 			setupMock: func(m *MockSolutionService) {
-				m.BuyDCIErr = fmt.Errorf("speed not available")
+				m.BuyDCIErr = statusError(http.StatusBadRequest)
 			},
-			expectedError: "speed not available",
+			expectedError: "400",
+			expectBuy:     true,
+			check: func(t *testing.T, m *MockSolutionService) {
+				assert.Equal(t, 0, m.GetSolutionCallCount)
+			},
+		},
+		{
+			name:    "response that the SDK cannot read does not show as a failed order",
+			flags:   buyDCIFlags,
+			confirm: true,
+			setupMock: func(m *MockSolutionService) {
+				m.BuyDCIErr = &json.SyntaxError{}
+			},
+			expectedError: "is not known",
+			expectBuy:     true,
+		},
+		{
+			name:    "timeout of the order call does not show as a failed order",
+			flags:   buyDCIFlags,
+			confirm: true,
+			setupMock: func(m *MockSolutionService) {
+				m.BuyDCIErr = context.DeadlineExceeded
+			},
+			expectedError: "The order is possibly placed. Do not order it again before you check",
+			expectBuy:     true,
+		},
+		{
+			name:    "server error on the order call does not show as a failed order",
+			flags:   buyDCIFlags,
+			confirm: true,
+			setupMock: func(m *MockSolutionService) {
+				m.BuyDCIErr = statusError(http.StatusGatewayTimeout)
+			},
+			expectedError: "megaport-cli dci list",
 			expectBuy:     true,
 		},
 		{
@@ -219,6 +286,63 @@ func TestBuyDCI(t *testing.T) {
 			expectBuy:   true,
 			check: func(t *testing.T, m *MockSolutionService) {
 				assert.Equal(t, 4, m.GetSolutionCallCount)
+			},
+		},
+		{
+			name:    "404 responses in the grace period do not stop the wait",
+			flags:   buyDCIFlags,
+			confirm: true,
+			setupMock: func(m *MockSolutionService) {
+				m.GetSolutionErrs = []error{notFoundError(), notFoundError(), notFoundError(), notFoundError(), notFoundError(), notFoundError()}
+			},
+			expectedOut: "new-dci-uid",
+			expectBuy:   true,
+			check: func(t *testing.T, m *MockSolutionService) {
+				assert.Equal(t, 7, m.GetSolutionCallCount)
+			},
+		},
+		{
+			name:    "404 responses after the grace period stop the wait",
+			flags:   buyDCIFlags,
+			confirm: true,
+			setupMock: func(m *MockSolutionService) {
+				m.GetSolutionErr = notFoundError()
+			},
+			notFoundGrace: new(time.Duration),
+			expectedError: "DCI new-dci-uid was ordered, but the wait for provisioning failed",
+			expectBuy:     true,
+			check: func(t *testing.T, m *MockSolutionService) {
+				assert.Equal(t, maxDCIPollErrors+1, m.GetSolutionCallCount)
+			},
+		},
+		{
+			name:    "network errors while polling do not stop the wait",
+			flags:   buyDCIFlags,
+			confirm: true,
+			setupMock: func(m *MockSolutionService) {
+				m.GetSolutionErrs = []error{
+					&url.Error{Op: "Get", URL: "https://api.example", Err: syscall.ECONNRESET},
+					&net.DNSError{Err: "no such host", Name: "api.example"},
+					io.ErrUnexpectedEOF,
+				}
+			},
+			expectedOut: "new-dci-uid",
+			expectBuy:   true,
+			check: func(t *testing.T, m *MockSolutionService) {
+				assert.Equal(t, 4, m.GetSolutionCallCount)
+			},
+		},
+		{
+			name:    "too many network errors in a row stop the wait",
+			flags:   buyDCIFlags,
+			confirm: true,
+			setupMock: func(m *MockSolutionService) {
+				m.GetSolutionErr = &url.Error{Op: "Get", URL: "https://api.example", Err: syscall.ECONNRESET}
+			},
+			expectedError: "DCI new-dci-uid was ordered, but the wait for provisioning failed",
+			expectBuy:     true,
+			check: func(t *testing.T, m *MockSolutionService) {
+				assert.Equal(t, maxDCIPollErrors+1, m.GetSolutionCallCount)
 			},
 		},
 		{
@@ -293,8 +417,12 @@ func TestBuyDCI(t *testing.T) {
 			if tt.setupMock != nil {
 				tt.setupMock(mock)
 			}
-			setupBuyMock(t, mock, nil)
+			locations := setupBuyMock(t, mock, nil)
 			utils.SetBuyConfirmPrompt(func(string, []utils.BuyConfirmDetail, bool) bool { return tt.confirm })
+			dciNotFoundGrace = originalGrace
+			if tt.notFoundGrace != nil {
+				dciNotFoundGrace = *tt.notFoundGrace
+			}
 
 			cmd := newDCICommand(t, "buy")
 			testutil.SetFlags(t, cmd, tt.flags)
@@ -312,6 +440,9 @@ func TestBuyDCI(t *testing.T) {
 				assert.Contains(t, out, tt.expectedOut)
 			}
 			assert.Equal(t, tt.expectBuy, mock.CapturedBuyRequest != nil, "buy call")
+			if tt.expectBuy {
+				assert.Equal(t, 1, locations.listCalls, "one read of the location list gives both locations")
+			}
 			if tt.check != nil {
 				tt.check(t, mock)
 			}
@@ -332,6 +463,7 @@ func TestBuyDCI_SpeedAtLocations(t *testing.T) {
 		locations     locationReader
 		expectedError string
 		usageError    bool
+		apiError      bool // the error must not have the usage exit code
 	}{
 		{
 			name:  "requested zone does not offer the speed that the other zone offers",
@@ -357,17 +489,29 @@ func TestBuyDCI_SpeedAtLocations(t *testing.T) {
 			locations: func(int) (*megaport.LocationV3, error) {
 				return nil, megaport.ErrLocationNotFound
 			},
-			expectedError: "failed to read A-End location 123: unable to find location",
+			expectedError: "no A-End location found with ID: 123",
 			usageError:    true,
 		},
 		{
-			name:  "location read returns a 404",
+			name:  "B-End location that does not exist",
+			speed: "10000",
+			locations: func(id int) (*megaport.LocationV3, error) {
+				if id == 456 {
+					return nil, megaport.ErrLocationNotFound
+				}
+				return testLocation(id, 10000), nil
+			},
+			expectedError: "no B-End location found with ID: 456",
+			usageError:    true,
+		},
+		{
+			name:  "404 from the location list is not a mistake in the input",
 			speed: "10000",
 			locations: func(int) (*megaport.LocationV3, error) {
 				return nil, notFoundError()
 			},
-			expectedError: "failed to read A-End location 123",
-			usageError:    true,
+			expectedError: "failed to read the locations",
+			apiError:      true,
 		},
 		{
 			name:  "A-End does not offer the speed",
@@ -424,15 +568,17 @@ func TestBuyDCI_SpeedAtLocations(t *testing.T) {
 			locations: func(int) (*megaport.LocationV3, error) {
 				return nil, fmt.Errorf("location not found")
 			},
-			expectedError: "failed to read A-End location 123: location not found",
+			expectedError: "failed to read the locations: location not found",
+			apiError:      true,
 		},
 		{
-			name:  "no location returned",
+			name:  "nil location in the list",
 			speed: "10000",
 			locations: func(int) (*megaport.LocationV3, error) {
 				return nil, nil
 			},
 			expectedError: "no A-End location found with ID: 123",
+			usageError:    true,
 		},
 		{
 			name:  "speed that a DCI is not sold at needs no location read",
@@ -473,6 +619,10 @@ func TestBuyDCI_SpeedAtLocations(t *testing.T) {
 				var cliErr *exitcodes.CLIError
 				require.ErrorAs(t, err, &cliErr)
 				assert.Equal(t, exitcodes.Usage, cliErr.Code)
+			}
+			if tt.apiError {
+				var cliErr *exitcodes.CLIError
+				assert.False(t, errors.As(err, &cliErr), "a failed read of the locations has no usage exit code")
 			}
 			assert.Nil(t, mock.CapturedBuyRequest, "buy call")
 		})
@@ -642,7 +792,11 @@ func TestBuyDCI_PortSpeedInDiversityZone(t *testing.T) {
 
 // statusError returns an API error with the given HTTP status.
 func statusError(code int) error {
-	return &megaport.ErrorResponse{Response: &http.Response{StatusCode: code}}
+	return &megaport.ErrorResponse{Response: &http.Response{
+		StatusCode: code,
+		// ErrorResponse.Error reads the request.
+		Request: &http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/test"}},
+	}}
 }
 
 // The confirmation names a diversity zone that the command selected.
@@ -703,4 +857,162 @@ func TestWaitForDCIProvision_Timeout(t *testing.T) {
 	})
 	assert.Contains(t, err.Error(), "DCI dci-1 was ordered and is still provisioning. Do not order it again")
 	assert.Contains(t, err.Error(), "megaport-cli dci status dci-1")
+}
+
+// Without a confirmation, the command prints the Port speed and the diversity
+// zones that it selected, before it orders.
+func TestBuyDCI_NoConfirmationPrintsSelection(t *testing.T) {
+	originalConfirm := utils.GetBuyConfirmPrompt()
+	defer utils.SetBuyConfirmPrompt(originalConfirm)
+	utils.SetBuyConfirmPrompt(func(string, []utils.BuyConfirmDetail, bool) bool {
+		t.Error("the command must not ask for a confirmation")
+		return false
+	})
+
+	base := `"name":"My DCI","aEndLocationId":123,"bEndLocationId":456,"speed":1000,"term":12`
+	tests := []struct {
+		name  string
+		flags map[string]string
+	}{
+		{"yes flag", map[string]string{
+			"name": "My DCI", "a-end-location-id": "123", "b-end-location-id": "456",
+			"speed": "1000", "term": "12", "no-wait": "true", "yes": "true",
+		}},
+		{"JSON input", map[string]string{"json": "{" + base + "}", "no-wait": "true"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mock := &MockSolutionService{BuyDCIResult: &megaport.BuyDCIResponse{SolutionUID: "new-dci-uid"}}
+			// The A-End has 10000 Mbps Ports in its blue zone only, so a 1000 Mbps
+			// DCI gets 10000 Mbps Ports and the A-End gets the blue zone.
+			setupBuyMock(t, mock, func(id int) (*megaport.LocationV3, error) {
+				if id == 123 {
+					return testLocationZones(id, []int{100000}, []int{10000}), nil
+				}
+				return testLocationZones(id, []int{10000}, []int{10000}), nil
+			})
+
+			cmd := newDCICommand(t, "buy")
+			testutil.SetFlags(t, cmd, tt.flags)
+
+			var err error
+			out := output.CaptureOutput(func() {
+				err = BuyDCI(cmd, nil, true)
+			})
+
+			require.NoError(t, err)
+			assert.Contains(t, out, `Ordering DCI "My DCI" at 1000 Mbps with 10000 Mbps Ports`)
+			assert.Contains(t, out, "A-End diversity zone: blue (the only zone with a 10000 Mbps Port)")
+			assert.Contains(t, out, "B-End diversity zone: Selected by Megaport")
+		})
+	}
+}
+
+// An order call that fails in a way that proves the API did not accept the
+// order is a failed order. Each other failure can hide an accepted order.
+func TestDCIOrderMayBePlaced(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"API refusal", statusError(http.StatusBadRequest), false},
+		{"rate limit", statusError(http.StatusTooManyRequests), false},
+		{"server error", statusError(http.StatusInternalServerError), true},
+		{"gateway timeout", statusError(http.StatusGatewayTimeout), true},
+		{"nil request", megaport.ErrBuyDCIRequestNil, false},
+		{"connection refused", &url.Error{Op: "Post", Err: syscall.ECONNREFUSED}, false},
+		{"failed name lookup", &url.Error{Op: "Post", Err: &net.DNSError{Err: "no such host"}}, false},
+		{"connection reset", &url.Error{Op: "Post", Err: syscall.ECONNRESET}, true},
+		{"deadline", context.DeadlineExceeded, true},
+		{"response that the SDK cannot decode", &json.UnmarshalTypeError{}, true},
+		{"unexpected end of the response", io.ErrUnexpectedEOF, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, dciOrderMayBePlaced(tt.err))
+		})
+	}
+}
+
+// The end of the context of the wait is not a transient error, because each
+// later status read fails the same way.
+func TestIsTransientDCIPollError_ContextEnd(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	assert.True(t, isTransientDCIPollError(ctx, context.DeadlineExceeded), "timeout of one request")
+	assert.False(t, isTransientDCIPollError(ctx, context.Canceled))
+	cancel()
+	assert.False(t, isTransientDCIPollError(ctx, statusError(http.StatusBadGateway)))
+	assert.False(t, isTransientDCIPollError(ctx, io.EOF))
+}
+
+// The timeout of the command starts after the prompts, so the time that the
+// user takes at the prompts does not count against it.
+func TestBuyDCI_PromptTimeDoesNotCountAgainstTimeout(t *testing.T) {
+	originalPrompt := utils.GetResourcePrompt()
+	originalConfirm := utils.GetBuyConfirmPrompt()
+	defer func() {
+		utils.SetResourcePrompt(originalPrompt)
+		utils.SetBuyConfirmPrompt(originalConfirm)
+	}()
+
+	const timeout = 200 * time.Millisecond
+	answers := mockPromptSequence("Prompt DCI", "11", "22", "1000", "24", "y", "PO-9", "", "")
+	first := true
+	utils.SetResourcePrompt(func(resource, msg string, noColor bool) (string, error) {
+		if first {
+			first = false
+			time.Sleep(timeout + 50*time.Millisecond)
+		}
+		return answers(resource, msg, noColor)
+	})
+	utils.SetBuyConfirmPrompt(func(string, []utils.BuyConfirmDetail, bool) bool {
+		time.Sleep(timeout + 50*time.Millisecond)
+		return true
+	})
+
+	mock := &deadlineSolutionService{MockSolutionService: MockSolutionService{
+		BuyDCIResult: &megaport.BuyDCIResponse{SolutionUID: "new-dci-uid"},
+	}}
+	locations := &fakeLocationService{read: func(id int) (*megaport.LocationV3, error) {
+		return testLocation(id, 1000), nil
+	}}
+	t.Cleanup(testutil.SetupLogin(func(c *megaport.Client) {
+		c.SolutionService = mock
+		c.LocationService = locations
+	}))
+
+	cmd := newDCICommand(t, "buy")
+	// The root command registers --timeout as a persistent flag, so the test
+	// gives the command a parent that does the same.
+	root := &cobra.Command{Use: "megaport-cli"}
+	root.PersistentFlags().Duration("timeout", 0, "")
+	root.AddCommand(cmd)
+	cmd.InheritedFlags()
+	testutil.SetFlags(t, cmd, map[string]string{"interactive": "true", "no-wait": "true", "timeout": timeout.String()})
+
+	var err error
+	output.CaptureOutput(func() {
+		err = BuyDCI(cmd, nil, true)
+	})
+
+	require.NoError(t, err)
+	require.NoError(t, mock.ctxErr, "the context of the order call must not be at its end")
+	assert.Greater(t, mock.remaining, timeout/2, "the order call gets a new timeout after the confirmation")
+}
+
+// deadlineSolutionService records the state of the context of the order call.
+type deadlineSolutionService struct {
+	MockSolutionService
+	ctxErr    error
+	remaining time.Duration
+}
+
+func (d *deadlineSolutionService) BuyDCI(ctx context.Context, req *megaport.BuyDCIRequest) (*megaport.BuyDCIResponse, error) {
+	d.ctxErr = ctx.Err()
+	if deadline, ok := ctx.Deadline(); ok {
+		d.remaining = time.Until(deadline)
+	}
+	return d.MockSolutionService.BuyDCI(ctx, req)
 }
