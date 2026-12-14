@@ -2,7 +2,7 @@ module github.com/megaport/megaport-cli
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/andybalholm/brotli v1.3.0
