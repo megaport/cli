@@ -237,7 +237,7 @@ Key architectural components:
 - `mve`: Manage Megaport Virtual Edge instances
 - `vxc`: Manage Virtual Cross Connects
 - `ix`: Manage Internet Exchange connections
-- `dci`: List and view Data Centre Interconnects (two Ports and one VXC, ordered as one item)
+- `dci`: Buy, list, and view Data Centre Interconnects (two Ports and one VXC, ordered as one item)
 - `nat-gateway`: Manage NAT Gateways
 - `partners`: List and search partner ports
 - `product`: List products and look up product types by UID
@@ -582,6 +582,22 @@ megaport-cli status -o json
 A DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item.
 
 ```sh
+# Buy a DCI (the command prints the UID of the new DCI)
+megaport-cli dci buy --name "Sydney to Melbourne" \
+  --a-end-location-id 123 --b-end-location-id 456 \
+  --speed 10000 --term 12
+
+# Buy a 25 Gbps DCI. The command selects 100 Gbps Ports to carry it
+megaport-cli dci buy --name "Sydney to Melbourne" \
+  --a-end-location-id 123 --b-end-location-id 456 \
+  --speed 25000 --term 12
+
+# Buy a DCI with a diversity zone for each Port
+megaport-cli dci buy --name "Sydney to Melbourne" \
+  --a-end-location-id 123 --b-end-location-id 456 \
+  --speed 10000 --term 12 \
+  --a-end-diversity-zone red --b-end-diversity-zone blue
+
 # List DCIs
 megaport-cli dci list
 megaport-cli dci list --include-inactive

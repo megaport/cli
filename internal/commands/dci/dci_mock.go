@@ -22,6 +22,9 @@ type MockSolutionService struct {
 	// GetSolutionResults, when set, gives the result of each GetSolution call
 	// in order. The last entry is used for every later call.
 	GetSolutionResults []*megaport.Solution
+	// GetSolutionErrs, when set, gives the error of each of the first
+	// GetSolution calls in order. Later calls use the other fields.
+	GetSolutionErrs []error
 
 	GetSolutionBillableResult *megaport.SolutionBillable
 	GetSolutionBillableErr    error
@@ -66,6 +69,9 @@ func (m *MockSolutionService) ListSolutions(_ context.Context, req *megaport.Lis
 
 func (m *MockSolutionService) GetSolution(_ context.Context, solutionUID string) (*megaport.Solution, error) {
 	m.GetSolutionCallCount++
+	if m.GetSolutionCallCount <= len(m.GetSolutionErrs) {
+		return nil, m.GetSolutionErrs[m.GetSolutionCallCount-1]
+	}
 	if m.GetSolutionErr != nil {
 		return nil, m.GetSolutionErr
 	}

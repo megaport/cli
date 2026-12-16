@@ -12,6 +12,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// dciBuyArgs returns the arguments of a valid "dci buy" order with flags, then
+// the given flags. A flag given again replaces the value of the valid order, so
+// each case changes one input only.
+func dciBuyArgs(override ...string) []string {
+	args := []string{
+		"dci", "buy",
+		"--name", "DCI", "--a-end-location-id", "1", "--b-end-location-id", "2",
+		"--speed", "1000", "--term", "12",
+	}
+	return append(args, override...)
+}
+
 // TestE2E_Contract drives the compiled binary via argv and asserts its CLI
 // contract: exit codes plus stdout/stderr substrings. Every case is hermetic
 // (no network, no credentials) and runs in its own process. Substrings are
@@ -40,10 +52,10 @@ func TestE2E_Contract(t *testing.T) {
 			stdoutContains: []string{"Usage:", "ports", "vxc", "mcr", "mve", "dci", "completion", "version"},
 		},
 		{
-			name:           "dci help lists the read commands",
+			name:           "dci help lists the commands",
 			args:           []string{"dci", "--help"},
 			wantExit:       exitcodes.Success,
-			stdoutContains: []string{"Usage:", "list", "get", "status"},
+			stdoutContains: []string{"Usage:", "buy", "list", "get", "status"},
 		},
 		{
 			name:           "dci get without a UID is a usage error",
@@ -64,6 +76,62 @@ func TestE2E_Contract(t *testing.T) {
 			args:           []string{"dci", "list", "--nope"},
 			wantExit:       exitcodes.Usage,
 			stderrContains: []string{"unknown flag"},
+			stderrAbsent:   []string{"Logging in"},
+		},
+		{
+			name:           "dci buy without input is a usage error",
+			args:           []string{"dci", "buy"},
+			wantExit:       exitcodes.Usage,
+			stderrContains: []string{`required flag "name" not set`},
+			stderrAbsent:   []string{"Logging in"},
+		},
+		{
+			name:           "dci buy with an unknown flag is a usage error",
+			args:           []string{"dci", "buy", "--nope"},
+			wantExit:       exitcodes.Usage,
+			stderrContains: []string{"unknown flag"},
+			stderrAbsent:   []string{"Logging in"},
+		},
+		{
+			name:           "dci buy with a speed a DCI is not sold at is a usage error",
+			args:           dciBuyArgs("--speed", "40000"),
+			wantExit:       exitcodes.Usage,
+			stderrContains: []string{"must be one of", "25000"},
+			stderrAbsent:   []string{"Logging in"},
+		},
+		{
+			name:           "dci buy with an unknown diversity zone is a usage error",
+			args:           dciBuyArgs("--a-end-diversity-zone", "gren"),
+			wantExit:       exitcodes.Usage,
+			stderrContains: []string{"A-End diversity zone", "red, blue"},
+			stderrAbsent:   []string{"Logging in"},
+		},
+		{
+			name:           "dci buy with the same location at both ends is a usage error",
+			args:           dciBuyArgs("--b-end-location-id", "1"),
+			wantExit:       exitcodes.Usage,
+			stderrContains: []string{"must be different from the A-End location ID"},
+			stderrAbsent:   []string{"Logging in"},
+		},
+		{
+			name:           "dci buy with a month-to-month term is a usage error",
+			args:           dciBuyArgs("--term", "1"),
+			wantExit:       exitcodes.Usage,
+			stderrContains: []string{"contract term"},
+			stderrAbsent:   []string{"Logging in"},
+		},
+		{
+			name:           "dci buy with an unknown JSON field is a usage error",
+			args:           []string{"dci", "buy", "--json", `{"name":"DCI","aEndLocationId":1,"bEndLocationId":2,"speed":1000,"term":12,"sped":1}`},
+			wantExit:       exitcodes.Usage,
+			stderrContains: []string{`unknown field "sped"`},
+			stderrAbsent:   []string{"Logging in"},
+		},
+		{
+			name:           "dci buy with malformed JSON is a usage error",
+			args:           []string{"dci", "buy", "--json", "this-is-not-json"},
+			wantExit:       exitcodes.Usage,
+			stderrContains: []string{"failed to parse JSON"},
 			stderrAbsent:   []string{"Logging in"},
 		},
 		{

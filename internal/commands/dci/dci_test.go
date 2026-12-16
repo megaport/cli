@@ -28,7 +28,7 @@ func TestModule(t *testing.T) {
 			names = append(names, sub.Name())
 		}
 	}
-	assert.ElementsMatch(t, []string{"list", "get", "status"}, names)
+	assert.ElementsMatch(t, []string{"buy", "list", "get", "status"}, names)
 }
 
 func TestDCICommandFlags(t *testing.T) {
@@ -36,6 +36,11 @@ func TestDCICommandFlags(t *testing.T) {
 		command string
 		flags   []string
 	}{
+		{"buy", []string{
+			"name", "a-end-location-id", "b-end-location-id", "speed", "term", "auto-renew",
+			"service-level-reference", "a-end-diversity-zone", "b-end-diversity-zone",
+			"interactive", "json", "json-file", "no-wait", "yes",
+		}},
 		{"list", []string{"name", "include-inactive", "limit"}},
 		{"get", []string{"watch", "interval"}},
 		{"status", []string{"watch", "interval"}},

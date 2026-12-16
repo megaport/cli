@@ -615,12 +615,12 @@ func TestPrefixFilterListInputs_KeepGeLePointers(t *testing.T) {
 			entries, err := tt.decode(t)
 			require.NoError(t, err)
 			require.Len(t, entries, 3)
-			assert.Equal(t, megaport.PtrTo(0), entries[0].Ge)
-			assert.Equal(t, megaport.PtrTo(32), entries[0].Le)
+			assert.Equal(t, new(0), entries[0].Ge)
+			assert.Equal(t, new(32), entries[0].Le)
 			assert.Nil(t, entries[1].Ge)
 			assert.Nil(t, entries[1].Le)
 			assert.Nil(t, entries[2].Ge)
-			assert.Equal(t, megaport.PtrTo(0), entries[2].Le)
+			assert.Equal(t, new(0), entries[2].Le)
 		})
 	}
 }
