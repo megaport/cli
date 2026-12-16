@@ -69,10 +69,6 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 		return err
 	}
 	req.PortSpeed = portSpeed
-	// An end with no requested diversity zone gets one when only one zone of
-	// its location offers the Port speed.
-	req.AEndDiversityZone = ends[0].zone
-	req.BEndDiversityZone = ends[1].zone
 
 	jsonStr, _ := cmd.Flags().GetString("json")
 	jsonFile, _ := cmd.Flags().GetString("json-file")
@@ -86,8 +82,8 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 			{Key: "Port Speed", Value: fmt.Sprintf("%d Mbps", req.PortSpeed)},
 			{Key: "Term", Value: fmt.Sprintf("%d months", req.Term)},
 			{Key: "Auto-Renew", Value: output.FormatBool(req.AutoRenewTerm)},
-			{Key: "A-End Diversity Zone", Value: ends[0].zoneLabel(req.PortSpeed)},
-			{Key: "B-End Diversity Zone", Value: ends[1].zoneLabel(req.PortSpeed)},
+			{Key: "A-End Diversity Zone", Value: ends[0].zoneLabel()},
+			{Key: "B-End Diversity Zone", Value: ends[1].zoneLabel()},
 		}
 		if req.ServiceLevelReference != "" {
 			details = append(details, utils.BuyConfirmDetail{Key: "Service Level Reference", Value: req.ServiceLevelReference})
@@ -105,7 +101,7 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 		// No confirmation shows what the command selected, so print it.
 		output.PrintInfo("Ordering DCI %q at %d Mbps with %d Mbps Ports. A-End diversity zone: %s. B-End diversity zone: %s",
 			noColor, req.Name, req.RateLimit, req.PortSpeed,
-			ends[0].zoneLabel(req.PortSpeed), ends[1].zoneLabel(req.PortSpeed))
+			ends[0].zoneLabel(), ends[1].zoneLabel())
 	}
 
 	var spinner *output.Spinner
@@ -240,44 +236,18 @@ func waitForDCIProvision(ctx context.Context, client *megaport.Client, name, uid
 type dciEnd struct {
 	label      string // "A-End" or "B-End"
 	locationID int
-	zone       string               // the diversity zone of the Port, or empty for Megaport to select
-	zonePinned bool                 // the command set zone, because only that zone offers the Port speed
-	name       string               // the name of the location
-	speeds     []int                // the Port speeds the end can use, in ascending order
-	apiLoc     *megaport.LocationV3 // the location as the API returns it
+	zone       string // the diversity zone of the Port, or empty for Megaport to select
+	name       string // the name of the location
+	speeds     []int  // the Port speeds the end can use, in ascending order
 }
 
 // zoneLabel says which diversity zone the Port of the end goes in, for the
 // confirmation. An empty zone lets Megaport select the diversity zone.
-func (e dciEnd) zoneLabel(portSpeed int) string {
-	switch {
-	case e.zone == "":
+func (e dciEnd) zoneLabel() string {
+	if e.zone == "" {
 		return "Selected by Megaport"
-	case e.zonePinned:
-		return fmt.Sprintf("%s (the only zone with a %d Mbps Port)", e.zone, portSpeed)
-	default:
-		return e.zone
 	}
-}
-
-// pinZone sets the diversity zone of an end that has none, when only one zone
-// of the location offers the Port speed. The speeds of an end with no zone are
-// the speeds of both zones, so Megaport could select a zone that does not
-// offer the Port speed. When both zones offer it, Megaport selects the zone.
-func (e *dciEnd) pinZone(portSpeed int) {
-	if e.zone != "" {
-		return
-	}
-	var zones []string
-	for _, zone := range validation.ValidDiversityZones {
-		if speeds, _ := dciEndPortSpeeds(e.apiLoc, zone); slices.Contains(speeds, portSpeed) {
-			zones = append(zones, zone)
-		}
-	}
-	if len(zones) == 1 {
-		e.zone = zones[0]
-		e.zonePinned = true
-	}
+	return e.zone
 }
 
 // location names the location of the end, such as "123 (Equinix SY1)".
@@ -300,9 +270,9 @@ func (e dciEnd) offered() string {
 // dciEndPortSpeeds returns the Port speeds an end of a DCI can use, in
 // ascending order. With a diversity zone, the API orders the Port in that zone
 // and checks the speed against that zone only, so this does the same. With no
-// zone, each speed of the location counts, and dciEnd.pinZone then makes sure
-// that the Port goes in a zone that offers the selected speed. The second
-// result is false when the location does not have the zone.
+// zone, each speed of the location counts, and Megaport selects a zone that
+// offers the Port speed. The second result is false when the location does not
+// have the zone.
 func dciEndPortSpeeds(location *megaport.LocationV3, zone string) ([]int, bool) {
 	var speeds []int
 	if zone == "" {
@@ -331,9 +301,9 @@ func dciEndPortSpeeds(location *megaport.LocationV3, zone string) ([]int, bool) 
 // and the speed of their Ports: the smallest Port speed that can carry the DCI
 // speed (req.RateLimit) and that both ends offer. Both Ports of a DCI have the
 // same speed. An end with a diversity zone offers only the Port speeds of that
-// zone. An end with no diversity zone gets the zone that offers the Port speed,
-// when only one zone of its location does. It refuses the order when the ends
-// cannot carry the speed.
+// zone. An end with no diversity zone offers the Port speeds of each zone of
+// its location, and Megaport selects the zone. It refuses the order when the
+// ends cannot carry the speed.
 func selectDCIPortSpeed(ctx context.Context, client *megaport.Client, req *megaport.BuyDCIRequest) ([2]dciEnd, int, error) {
 	ends := [2]dciEnd{
 		{label: "A-End", locationID: req.AEndLocationID, zone: req.AEndDiversityZone},
@@ -363,7 +333,6 @@ func selectDCIPortSpeed(ctx context.Context, client *megaport.Client, req *megap
 		}
 		location := locations[idx]
 		end.name = location.Name
-		end.apiLoc = location
 
 		speeds, hasZone := dciEndPortSpeeds(location, end.zone)
 		if !hasZone {
@@ -385,8 +354,6 @@ func selectDCIPortSpeed(ctx context.Context, client *megaport.Client, req *megap
 	// The table lists the Port speeds smallest first, so the first match is the smallest.
 	for _, carrier := range carriers {
 		if slices.Contains(ends[0].speeds, carrier) && slices.Contains(ends[1].speeds, carrier) {
-			ends[0].pinZone(carrier)
-			ends[1].pinZone(carrier)
 			return ends, carrier, nil
 		}
 	}

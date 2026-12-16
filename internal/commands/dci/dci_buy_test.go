@@ -729,8 +729,8 @@ func TestBuyDCI_PortSpeed(t *testing.T) {
 }
 
 // An end with a diversity zone takes its Port speed from that zone only, as the
-// API does. An end with no zone gets the zone that offers the Port speed, when
-// only one zone of its location does.
+// API does. An end with no zone takes the Port speeds of each zone, and the
+// order names no zone, so Megaport selects it.
 func TestBuyDCI_PortSpeedInDiversityZone(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -739,7 +739,7 @@ func TestBuyDCI_PortSpeedInDiversityZone(t *testing.T) {
 		portSpeed int
 		wantZone  string
 	}{
-		{"no zone, only blue offers 1000 Ports, so the order names blue", "1000", "", 1000, "blue"},
+		{"no zone, only blue offers 1000 Ports, so Megaport selects", "1000", "", 1000, ""},
 		{"no zone, both zones offer 10000 Ports, so Megaport selects", "10000", "", 10000, ""},
 		{"blue zone offers 1000 Ports", "1000", "blue", 1000, "blue"},
 		{"red zone offers only 10000 Ports", "1000", "red", 10000, "red"},
@@ -798,37 +798,9 @@ func rateLimitError() error {
 	}}
 }
 
-// The B-End with no diversity zone gets the zone that offers the Port speed,
-// when only one zone of its location does. The A-End is not changed.
-func TestBuyDCI_PinsBEndDiversityZone(t *testing.T) {
-	mock := &MockSolutionService{BuyDCIResult: &megaport.BuyDCIResponse{SolutionUID: "new-dci-uid"}}
-	setupBuyMock(t, mock, func(id int) (*megaport.LocationV3, error) {
-		if id == 456 {
-			return testLocationZones(id, []int{1000}, []int{10000}), nil
-		}
-		return testLocationZones(id, []int{10000}, []int{10000}), nil
-	})
-
-	cmd := newDCICommand(t, "buy")
-	testutil.SetFlags(t, cmd, map[string]string{
-		"name": "My DCI", "a-end-location-id": "123", "b-end-location-id": "456",
-		"speed": "10000", "term": "12", "no-wait": "true", "yes": "true",
-	})
-
-	var err error
-	out := output.CaptureOutput(func() {
-		err = BuyDCI(cmd, nil, true)
-	})
-
-	require.NoError(t, err)
-	require.NotNil(t, mock.CapturedBuyRequest)
-	assert.Equal(t, "blue", mock.CapturedBuyRequest.BEndDiversityZone)
-	assert.Empty(t, mock.CapturedBuyRequest.AEndDiversityZone, "both zones of the A-End offer the Port speed")
-	assert.Contains(t, out, "B-End diversity zone: blue (the only zone with a 10000 Mbps Port)")
-}
-
-// The confirmation names a diversity zone that the command selected.
-func TestBuyDCI_ConfirmationShowsPinnedZone(t *testing.T) {
+// The confirmation names a requested diversity zone, and says that Megaport
+// selects the zone of an end with none.
+func TestBuyDCI_ConfirmationShowsDiversityZones(t *testing.T) {
 	originalConfirm := utils.GetBuyConfirmPrompt()
 	defer utils.SetBuyConfirmPrompt(originalConfirm)
 
@@ -851,7 +823,7 @@ func TestBuyDCI_ConfirmationShowsPinnedZone(t *testing.T) {
 	cmd := newDCICommand(t, "buy")
 	testutil.SetFlags(t, cmd, map[string]string{
 		"name": "My DCI", "a-end-location-id": "123", "b-end-location-id": "456",
-		"speed": "10000", "term": "12", "no-wait": "true",
+		"speed": "10000", "term": "12", "no-wait": "true", "a-end-diversity-zone": "blue",
 	})
 
 	var err error
@@ -860,7 +832,7 @@ func TestBuyDCI_ConfirmationShowsPinnedZone(t *testing.T) {
 	})
 
 	require.NoError(t, err)
-	assert.Equal(t, "blue (the only zone with a 10000 Mbps Port)", zones["A-End Diversity Zone"])
+	assert.Equal(t, "blue", zones["A-End Diversity Zone"])
 	assert.Equal(t, "Selected by Megaport", zones["B-End Diversity Zone"])
 }
 
@@ -887,8 +859,8 @@ func TestWaitForDCIProvision_Timeout(t *testing.T) {
 	assert.Contains(t, err.Error(), "megaport-cli dci status dci-1")
 }
 
-// Without a confirmation, the command prints the Port speed and the diversity
-// zones that it selected, before it orders.
+// Without a confirmation, the command prints the Port speed that it selected
+// and the diversity zones, before it orders.
 func TestBuyDCI_NoConfirmationPrintsSelection(t *testing.T) {
 	originalConfirm := utils.GetBuyConfirmPrompt()
 	defer utils.SetBuyConfirmPrompt(originalConfirm)
@@ -913,7 +885,7 @@ func TestBuyDCI_NoConfirmationPrintsSelection(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mock := &MockSolutionService{BuyDCIResult: &megaport.BuyDCIResponse{SolutionUID: "new-dci-uid"}}
 			// The A-End has 10000 Mbps Ports in its blue zone only, so a 1000 Mbps
-			// DCI gets 10000 Mbps Ports and the A-End gets the blue zone.
+			// DCI gets 10000 Mbps Ports. The order names no zone.
 			setupBuyMock(t, mock, func(id int) (*megaport.LocationV3, error) {
 				if id == 123 {
 					return testLocationZones(id, []int{100000}, []int{10000}), nil
@@ -931,7 +903,8 @@ func TestBuyDCI_NoConfirmationPrintsSelection(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Contains(t, out, `Ordering DCI "My DCI" at 1000 Mbps with 10000 Mbps Ports`)
-			assert.Contains(t, out, "A-End diversity zone: blue (the only zone with a 10000 Mbps Port)")
+			assert.Contains(t, out, "A-End diversity zone: Selected by Megaport")
+			assert.Empty(t, mock.CapturedBuyRequest.AEndDiversityZone)
 			assert.Contains(t, out, "B-End diversity zone: Selected by Megaport")
 		})
 	}
