@@ -30,13 +30,10 @@ const (
 	inputModeInteractive
 )
 
-// selectUpdateInputMode checks the flag combination and returns the input
-// mode. The rules are those of utils.ResolveInput: --interactive cannot be
-// combined with other input, and JSON input is used before flag input.
+// selectUpdateInputMode checks the flag combination and returns the input mode
 func selectUpdateInputMode(cmd *cobra.Command) (updateInputMode, error) {
 	flags := cmd.Flags()
 
-	// Flag read errors are intentionally ignored — flags are registered by the command builder.
 	interactive, _ := flags.GetBool(interactiveFlagName)
 	jsonStr, _ := flags.GetString(jsonFlagName)
 	jsonFile, _ := flags.GetString(jsonFileFlagName)
@@ -44,7 +41,6 @@ func selectUpdateInputMode(cmd *cobra.Command) (updateInputMode, error) {
 	if err := utils.CheckInteractiveConflict(interactive, utils.HasConflictingInputFlags(cmd)); err != nil {
 		return inputModeNone, err
 	}
-
 	switch {
 	case jsonStr != "" || jsonFile != "":
 		return inputModeJSON, nil
@@ -58,7 +54,6 @@ func selectUpdateInputMode(cmd *cobra.Command) (updateInputMode, error) {
 }
 
 // resolveDCIUpdate gets the fields that `dci update` changes from one input
-// mode: JSON, flags, or prompts. It prints an error before it returns it.
 func resolveDCIUpdate(cmd *cobra.Command, noColor bool) (*dciUpdate, error) {
 	mode, err := selectUpdateInputMode(cmd)
 	if err != nil {
