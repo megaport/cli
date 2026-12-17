@@ -28,7 +28,7 @@ The WASM build registers the following modules. Each module exposes the same sub
 - `mcr` - Manage Megaport Cloud Routers
 - `mve` - Manage Megaport Virtual Edge devices
 - `vxc` - Manage Virtual Cross Connects
-- `dci` - Buy, list, and view Data Centre Interconnects
+- `dci` - Buy, list, view, and update Data Centre Interconnects
 - `nat-gateway` - Manage NAT gateways
 - `partners` - Look up cloud partner ports
 - `product` - Inspect provisioned products

@@ -237,7 +237,7 @@ Key architectural components:
 - `mve`: Manage Megaport Virtual Edge instances
 - `vxc`: Manage Virtual Cross Connects
 - `ix`: Manage Internet Exchange connections
-- `dci`: Buy, list, and view Data Centre Interconnects (two Ports and one VXC, ordered as one item)
+- `dci`: Buy, list, view, and update Data Centre Interconnects (two Ports and one VXC, ordered as one item)
 - `nat-gateway`: Manage NAT Gateways
 - `partners`: List and search partner ports
 - `product`: List products and look up product types by UID
@@ -607,6 +607,15 @@ megaport-cli dci get DCI_UID
 
 # Check the provisioning status of a DCI
 megaport-cli dci status DCI_UID
+
+# Change the name of a DCI. The service level reference keeps its value
+megaport-cli dci update DCI_UID --name "Sydney to Melbourne 2"
+
+# Change the service level reference of a DCI. The name keeps its value
+megaport-cli dci update DCI_UID --service-level-reference "PO-5678"
+
+# Clear the service level reference of a DCI
+megaport-cli dci update DCI_UID --service-level-reference ""
 ```
 
 #### Billing Market

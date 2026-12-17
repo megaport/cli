@@ -30,6 +30,15 @@ func mockPromptSequence(responses ...string) func(string, string, bool) (string,
 	}
 }
 
+// setMockPrompt replaces the resource prompt with one that gives the responses
+// in order. It restores the original prompt when the test ends.
+func setMockPrompt(t *testing.T, responses ...string) {
+	t.Helper()
+	original := utils.GetResourcePrompt()
+	t.Cleanup(func() { utils.SetResourcePrompt(original) })
+	utils.SetResourcePrompt(mockPromptSequence(responses...))
+}
+
 func TestPromptForDCIDetails(t *testing.T) {
 	orig := utils.GetResourcePrompt()
 	defer utils.SetResourcePrompt(orig)
@@ -127,4 +136,42 @@ func TestPromptForDCIDetails(t *testing.T) {
 			assert.True(t, usage, "error %q must have the usage exit code", err)
 		})
 	}
+}
+
+func TestPromptForUpdateDCIDetails(t *testing.T) {
+	t.Run("both fields", func(t *testing.T) {
+		setMockPrompt(t, " New Name ", " PO-2 ")
+
+		update, err := promptForUpdateDCIDetails(true)
+		require.NoError(t, err)
+		require.NotNil(t, update.Name)
+		require.NotNil(t, update.ServiceLevelReference)
+		assert.Equal(t, "New Name", *update.Name)
+		assert.Equal(t, "PO-2", *update.ServiceLevelReference)
+	})
+
+	t.Run("an empty answer leaves the field as it is", func(t *testing.T) {
+		setMockPrompt(t, "New Name", "")
+
+		update, err := promptForUpdateDCIDetails(true)
+		require.NoError(t, err)
+		require.NotNil(t, update.Name)
+		assert.Nil(t, update.ServiceLevelReference)
+	})
+
+	t.Run("no fields", func(t *testing.T) {
+		setMockPrompt(t, "", "")
+
+		_, err := promptForUpdateDCIDetails(true)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "at least one field must be updated")
+	})
+
+	t.Run("prompt error", func(t *testing.T) {
+		setMockPrompt(t, "New Name", "ERROR")
+
+		_, err := promptForUpdateDCIDetails(true)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "simulated prompt error")
+	})
 }

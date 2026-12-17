@@ -144,3 +144,17 @@ func printDCIStatus(dci *megaport.Solution, format string, noColor bool) error {
 	}}
 	return output.PrintOutput(status, format, noColor)
 }
+
+// displayDCIChanges shows the fields of a DCI that a command changed.
+func displayDCIChanges(original, updated *megaport.Solution, noColor bool) {
+	if original == nil || updated == nil {
+		return
+	}
+
+	changes := []output.FieldChange{
+		{Label: "Name", OldValue: original.Name, NewValue: updated.Name},
+		{Label: "Service Level Reference", OldValue: output.FormatOptionalString(original.ServiceLevelReference), NewValue: output.FormatOptionalString(updated.ServiceLevelReference)},
+	}
+
+	output.DisplayChanges(changes, noColor)
+}

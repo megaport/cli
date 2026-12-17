@@ -21,3 +21,10 @@ func (b *CommandBuilder) WithDCICreationFlags() *CommandBuilder {
 	b.WithFlag("b-end-diversity-zone", "", fmt.Sprintf("Diversity zone for the B-End Port (%s). If you omit it, Megaport selects the diversity zone", zones))
 	return b
 }
+
+// WithDCIUpdateFlags adds the flags for updating a DCI
+func (b *CommandBuilder) WithDCIUpdateFlags() *CommandBuilder {
+	b.WithFlag("name", "", "New DCI name")
+	b.WithFlag("service-level-reference", "", "New service level reference (an empty value clears it)")
+	return b
+}

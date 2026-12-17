@@ -168,8 +168,7 @@ func dciOrderedWithoutUID(name string, noColor bool) error {
 // error, a response that the SDK cannot read, a timeout, and a connection that
 // broke after the request was sent do not prove it.
 func dciOrderMayBePlaced(err error) bool {
-	var apiErr *megaport.ErrorResponse
-	if errors.As(err, &apiErr) {
+	if apiErr, ok := errors.AsType[*megaport.ErrorResponse](err); ok {
 		return apiErr.Response != nil && apiErr.Response.StatusCode >= http.StatusInternalServerError
 	}
 	if errors.Is(err, megaport.ErrBuyDCIRequestNil) || errors.Is(err, syscall.ECONNREFUSED) {
@@ -478,6 +477,23 @@ func GetDCIStatus(cmd *cobra.Command, args []string, noColor bool, outputFormat 
 	}
 
 	return printDCIStatus(dci, outputFormat, noColor)
+}
+
+// showUpdatedDCI reads the DCI again after a change and shows what changed. The
+// change is already made when this runs, so a failed read is not an error.
+func showUpdatedDCI(ctx context.Context, client *megaport.Client, original *megaport.Solution, noColor bool) {
+	getSpinner := output.PrintResourceGetting("DCI", original.UID, noColor)
+
+	updated, err := getDCI(ctx, client, original.UID)
+
+	getSpinner.Stop()
+
+	if err != nil {
+		output.PrintWarning("The DCI was changed, but the CLI failed to get its new details: %v", noColor, err)
+		return
+	}
+
+	displayDCIChanges(original, updated, noColor)
 }
 
 // dciListHint ends an error about a UID that is not a DCI of the company.

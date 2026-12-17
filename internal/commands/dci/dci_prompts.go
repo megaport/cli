@@ -126,3 +126,31 @@ func promptForDCIDetails(noColor bool) (*megaport.BuyDCIRequest, error) {
 		BEndDiversityZone:     bEndDiversityZone,
 	})
 }
+
+// promptForUpdateDCIDetails asks for the fields to change. An empty answer
+// leaves a field as it is, so the prompts cannot clear the service level
+// reference: use --service-level-reference "" for that.
+func promptForUpdateDCIDetails(noColor bool) (*dciUpdate, error) {
+	update := &dciUpdate{}
+
+	name, err := utils.ResourcePrompt("dci", "Enter new DCI name (leave empty to skip): ", noColor)
+	if err != nil {
+		return nil, err
+	}
+	if name = strings.TrimSpace(name); name != "" {
+		update.Name = &name
+	}
+
+	reference, err := utils.ResourcePrompt("dci", "Enter new service level reference (leave empty to skip): ", noColor)
+	if err != nil {
+		return nil, err
+	}
+	if reference = strings.TrimSpace(reference); reference != "" {
+		update.ServiceLevelReference = &reference
+	}
+
+	if err := update.validate(); err != nil {
+		return nil, err
+	}
+	return update, nil
+}
