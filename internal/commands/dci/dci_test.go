@@ -28,7 +28,7 @@ func TestModule(t *testing.T) {
 			names = append(names, sub.Name())
 		}
 	}
-	assert.ElementsMatch(t, []string{"buy", "list", "get", "status"}, names)
+	assert.ElementsMatch(t, []string{"buy", "list", "get", "status", "update"}, names)
 }
 
 func TestDCICommandFlags(t *testing.T) {
@@ -44,6 +44,7 @@ func TestDCICommandFlags(t *testing.T) {
 		{"list", []string{"name", "include-inactive", "limit"}},
 		{"get", []string{"watch", "interval"}},
 		{"status", []string{"watch", "interval"}},
+		{"update", []string{"name", "service-level-reference", "interactive", "json", "json-file"}},
 	}
 
 	for _, tt := range tests {
@@ -57,7 +58,7 @@ func TestDCICommandFlags(t *testing.T) {
 }
 
 func TestDCICommandArgs(t *testing.T) {
-	for _, name := range []string{"get", "status"} {
+	for _, name := range []string{"get", "status", "update"} {
 		t.Run(name, func(t *testing.T) {
 			cmd := newDCICommand(t, name)
 			assert.Error(t, cmd.Args(cmd, []string{}))

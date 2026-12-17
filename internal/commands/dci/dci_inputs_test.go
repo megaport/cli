@@ -177,3 +177,77 @@ func TestProcessJSONDCIInput_DiversityZone(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "A-End diversity zone")
 }
+
+func TestProcessJSONUpdateDCIInput(t *testing.T) {
+	t.Run("name only leaves the reference nil", func(t *testing.T) {
+		update, err := processJSONUpdateDCIInput(`{"name":"New Name"}`, "")
+		require.NoError(t, err)
+		require.NotNil(t, update.Name)
+		assert.Equal(t, "New Name", *update.Name)
+		assert.Nil(t, update.ServiceLevelReference)
+	})
+
+	t.Run("an empty reference clears it", func(t *testing.T) {
+		update, err := processJSONUpdateDCIInput(`{"serviceLevelReference":""}`, "")
+		require.NoError(t, err)
+		assert.Nil(t, update.Name)
+		require.NotNil(t, update.ServiceLevelReference)
+		assert.Empty(t, *update.ServiceLevelReference)
+	})
+
+	t.Run("no fields", func(t *testing.T) {
+		_, err := processJSONUpdateDCIInput(`{}`, "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "at least one field must be updated")
+	})
+
+	t.Run("empty name", func(t *testing.T) {
+		_, err := processJSONUpdateDCIInput(`{"name":""}`, "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "DCI name")
+	})
+
+	t.Run("unknown field is a usage error", func(t *testing.T) {
+		_, err := processJSONUpdateDCIInput(`{"term":24}`, "")
+		require.Error(t, err)
+		assertUsageError(t, err)
+	})
+}
+
+func TestProcessFlagUpdateDCIInput(t *testing.T) {
+	t.Run("only a changed flag is set", func(t *testing.T) {
+		cmd := newDCICommand(t, "update")
+		testutil.SetFlags(t, cmd, map[string]string{"name": "New Name"})
+
+		update, err := processFlagUpdateDCIInput(cmd)
+		require.NoError(t, err)
+		require.NotNil(t, update.Name)
+		assert.Equal(t, "New Name", *update.Name)
+		assert.Nil(t, update.ServiceLevelReference)
+	})
+
+	t.Run("an explicit empty reference clears it", func(t *testing.T) {
+		cmd := newDCICommand(t, "update")
+		testutil.SetFlags(t, cmd, map[string]string{"service-level-reference": ""})
+
+		update, err := processFlagUpdateDCIInput(cmd)
+		require.NoError(t, err)
+		require.NotNil(t, update.ServiceLevelReference)
+		assert.Empty(t, *update.ServiceLevelReference)
+	})
+
+	t.Run("no flags", func(t *testing.T) {
+		_, err := processFlagUpdateDCIInput(newDCICommand(t, "update"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "at least one field must be updated")
+	})
+
+	t.Run("reference too long", func(t *testing.T) {
+		cmd := newDCICommand(t, "update")
+		testutil.SetFlags(t, cmd, map[string]string{"service-level-reference": strings.Repeat("x", 256)})
+
+		_, err := processFlagUpdateDCIInput(cmd)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "service level reference")
+	})
+}
