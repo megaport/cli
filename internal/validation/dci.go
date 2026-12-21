@@ -45,8 +45,7 @@ func ValidateDCICancellation(reason, comment string) error {
 			fmt.Sprintf("must be one of: %s", strings.Join(ValidDCICancellationReasons, ", ")))
 	}
 	if strings.TrimSpace(comment) == "" {
-		return NewValidationError("cancellation comment", comment,
-			fmt.Sprintf("is required with the reason %s", reason))
+		return fmt.Errorf("a cancellation comment is required with the reason %s", reason)
 	}
 	return nil
 }
