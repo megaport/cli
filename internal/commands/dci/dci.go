@@ -12,6 +12,12 @@ import (
 const (
 	exampleDCIUID = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
 
+	dciCancelLongDesc = `Cancel a DCI in the Megaport API.
+
+This command cancels the whole DCI as one item: both Ports and the VXC. The cancellation is immediate. The DCI stays in your account as inactive, and 'dci list --include-inactive' shows it.
+
+Before the confirmation, the command gets the early termination fee from the API and shows it.`
+
 	dciUpdateLongDesc = `Update a DCI in the Megaport API.
 
 This command changes the name, the service level reference, or both. A flag or a JSON field that you leave out keeps its current value. An empty service level reference clears it. The command shows the changes after the update.`
@@ -37,8 +43,8 @@ func dciExample(args string) string {
 
 // AddCommandsTo builds the dci commands and adds them to the root command.
 func AddCommandsTo(rootCmd *cobra.Command) {
-	dciCmd := cmdbuilder.NewCommand("dci", "Buy, list, view, lock, unlock, and update Data Centre Interconnects (DCIs) in the Megaport API").
-		WithLongDesc("Buy, list, view, lock, unlock, and update Data Centre Interconnects (DCIs) in the Megaport API.\n\nA DCI is two Ports joined by one VXC. Megaport orders, prices, bills, locks, and cancels a DCI as one item. Use these commands to buy a DCI, list your DCIs, get the details of a DCI, check its status, lock and unlock it, and change its name or service level reference.").
+	dciCmd := cmdbuilder.NewCommand("dci", "Buy, list, view, lock, unlock, update, and cancel Data Centre Interconnects (DCIs) in the Megaport API").
+		WithLongDesc("Buy, list, view, lock, unlock, update, and cancel Data Centre Interconnects (DCIs) in the Megaport API.\n\nA DCI is two Ports joined by one VXC. Megaport orders, prices, bills, locks, and cancels a DCI as one item. Use these commands to buy a DCI, list your DCIs, get the details of a DCI, check its status, lock and unlock it, change its name or service level reference, and cancel it.").
 		WithExample("megaport-cli dci list").
 		WithExample("megaport-cli dci get [dciUID]").
 		WithExample("megaport-cli dci status [dciUID]").
@@ -46,6 +52,7 @@ func AddCommandsTo(rootCmd *cobra.Command) {
 		WithExample(dciExample(`update [dciUID] --name "Updated DCI"`)).
 		WithExample(dciExample(`lock [dciUID]`)).
 		WithExample(dciExample(`unlock [dciUID]`)).
+		WithExample(dciExample("cancel [dciUID]")).
 		WithRootCmd(rootCmd).
 		Build()
 
@@ -57,6 +64,7 @@ func AddCommandsTo(rootCmd *cobra.Command) {
 		buildUpdateCmd(rootCmd),
 		buildLockCmd(rootCmd),
 		buildUnlockCmd(rootCmd),
+		buildCancelCmd(rootCmd),
 	)
 
 	rootCmd.AddCommand(dciCmd)
@@ -207,6 +215,32 @@ func buildUnlockCmd(rootCmd *cobra.Command) *cobra.Command {
 		WithColorAwareRunFunc(UnlockDCI).
 		WithLongDesc(dciUnlockLongDesc).
 		WithExample(dciExample("unlock " + exampleDCIUID)).
+		WithRootCmd(rootCmd).
+		Build()
+}
+
+func buildCancelCmd(rootCmd *cobra.Command) *cobra.Command {
+	forceDesc := "Skip the early termination fee check and the confirmation prompt"
+	reasonDesc := fmt.Sprintf("Reason for the cancellation (%s)", strings.Join(validation.ValidDCICancellationReasons, ", "))
+	commentDesc := fmt.Sprintf("Comment recorded with the cancellation (maximum %d characters)", validation.MaxDCICancellationCommentLength)
+
+	return cmdbuilder.NewCommand("cancel", "Cancel a DCI").
+		WithArgs(cobra.ExactArgs(1)).
+		WithColorAwareRunFunc(CancelDCI).
+		WithBoolFlagP(forceFlagName, "f", false, forceDesc).
+		WithFlag(cancellationReasonFlagName, "", reasonDesc).
+		WithFlag(cancellationCommentFlagName, "", commentDesc).
+		WithLongDesc(dciCancelLongDesc).
+		WithOptionalFlag(forceFlagName, forceDesc).
+		WithOptionalFlag(cancellationReasonFlagName, reasonDesc).
+		WithOptionalFlag(cancellationCommentFlagName, commentDesc).
+		WithImportantNote("This command cancels both Ports and the VXC of the DCI").
+		WithImportantNote("A cancellation before the end of the term can charge an early termination fee. With --force, the command does not show the fee").
+		WithImportantNote("The API refuses to cancel a locked DCI").
+		WithImportantNote("Every cancellation reason requires a cancellation comment").
+		WithExample(dciExample("cancel " + exampleDCIUID)).
+		WithExample(dciExample("cancel " + exampleDCIUID + " --force")).
+		WithExample(dciExample(`cancel ` + exampleDCIUID + ` --cancellation-reason PROJECT_ENDED --cancellation-comment "Migration complete"`)).
 		WithRootCmd(rootCmd).
 		Build()
 }

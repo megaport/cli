@@ -515,6 +515,21 @@ func getDCI(ctx context.Context, client *megaport.Client, uid string) (*megaport
 	return solution, nil
 }
 
+// readDCIForChange reads the DCI that a command changes, with a spinner. On a
+// failed read, it prints the error and returns it for the caller to return.
+func readDCIForChange(ctx context.Context, client *megaport.Client, uid string, noColor bool) (*megaport.Solution, error) {
+	getSpinner := output.PrintResourceGetting("DCI", uid, noColor)
+
+	dci, err := getDCI(ctx, client, uid)
+
+	getSpinner.Stop()
+
+	if err != nil {
+		return nil, dciError("get DCI", uid, err, noColor)
+	}
+	return dci, nil
+}
+
 // billableOrWarn returns the term and price of a DCI. A failed read of the term
 // and price (billableErr) does not stop the command: the DCI is still useful,
 // so billableOrWarn prints a warning and returns nil. Call it only when no

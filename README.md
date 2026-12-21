@@ -237,7 +237,7 @@ Key architectural components:
 - `mve`: Manage Megaport Virtual Edge instances
 - `vxc`: Manage Virtual Cross Connects
 - `ix`: Manage Internet Exchange connections
-- `dci`: Buy, list, view, lock, unlock, and update Data Centre Interconnects (two Ports and one VXC, ordered as one item)
+- `dci`: Buy, list, view, lock, unlock, update, and cancel Data Centre Interconnects (two Ports and one VXC, ordered as one item)
 - `nat-gateway`: Manage NAT Gateways
 - `partners`: List and search partner ports
 - `product`: List products and look up product types by UID
@@ -622,6 +622,15 @@ megaport-cli dci lock DCI_UID
 
 # Unlock a DCI
 megaport-cli dci unlock DCI_UID
+
+# Cancel a DCI. The command shows the early termination fee and asks for confirmation
+megaport-cli dci cancel DCI_UID
+
+# Cancel a DCI with a reason and a comment
+megaport-cli dci cancel DCI_UID --cancellation-reason PROJECT_ENDED --cancellation-comment "Migration complete"
+
+# Cancel a DCI with no fee check and no confirmation
+megaport-cli dci cancel DCI_UID --force
 ```
 
 #### Billing Market

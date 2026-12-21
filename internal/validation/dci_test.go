@@ -119,3 +119,37 @@ func TestDCIPortSpeeds(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateDCICancellation(t *testing.T) {
+	tests := []struct {
+		name     string
+		reason   string
+		comment  string
+		expected string
+	}{
+		{name: "no reason and no comment"},
+		{name: "comment without a reason is left to the API", comment: "No longer needed"},
+		{name: "reason with a comment", reason: megaport.SolutionCancellationReasonProjectEnded, comment: "Migration complete"},
+		{name: "internal reason is refused", reason: megaport.SolutionCancellationReasonBillingIssues, expected: "cancellation reason"},
+		{name: "reason without a comment", reason: megaport.SolutionCancellationReasonOther, expected: "is required with the reason OTHER"},
+		{name: "reason with a blank comment", reason: megaport.SolutionCancellationReasonPricing, comment: "  ", expected: "is required with the reason PRICING"},
+		{name: "unknown reason", reason: "BORED", comment: "x", expected: "cancellation reason"},
+		{name: "reason in lower case", reason: "other", comment: "x", expected: "cancellation reason"},
+		{name: "comment too long", comment: strings.Repeat("x", MaxDCICancellationCommentLength+1), expected: "cannot exceed 400 characters"},
+		{name: "comment at the limit", reason: megaport.SolutionCancellationReasonOther, comment: strings.Repeat("x", MaxDCICancellationCommentLength)},
+		{name: "comment at the limit in multi-byte characters", reason: megaport.SolutionCancellationReasonOther, comment: strings.Repeat("é", MaxDCICancellationCommentLength)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateDCICancellation(tt.reason, tt.comment)
+			if tt.expected == "" {
+				assert.NoError(t, err)
+				return
+			}
+			if assert.Error(t, err) {
+				assert.Contains(t, err.Error(), tt.expected)
+			}
+		})
+	}
+}
