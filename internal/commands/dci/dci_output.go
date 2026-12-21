@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/megaport/megaport-cli/internal/base/output"
 	megaport "github.com/megaport/megaportgo"
@@ -154,4 +155,34 @@ func displayDCIChanges(original, updated *megaport.Solution, noColor bool) {
 	}
 
 	output.DisplayChanges(changes, noColor)
+}
+
+// dciCancellationFee returns the early termination fee of a cancellation as
+// text, such as "35984.22 USD". The fee is "" when no fee is due. known is false
+// when the API did not send an amount, which it does for a company that cannot
+// see pricing while days of the term remain.
+func dciCancellationFee(charges *megaport.SolutionCancellationCharges) (fee string, known bool) {
+	if charges == nil {
+		return "", false
+	}
+	if charges.Total == nil {
+		// With no days left in the term, no fee is due and there is no amount to hide.
+		return "", charges.RemainingDays == 0
+	}
+	if *charges.Total <= 0 {
+		return "", true
+	}
+	return strings.TrimSpace(fmt.Sprintf("%.2f %s", *charges.Total, charges.Currency)), true
+}
+
+// dciCancellationFeeDetail returns the line that tells the user the fee and what it covers.
+func dciCancellationFeeDetail(charges *megaport.SolutionCancellationCharges, fee string) string {
+	detail := fmt.Sprintf("Early termination fee: %s", fee)
+	if charges.RemainingDays > 0 {
+		detail += fmt.Sprintf(". The term has %d days left", charges.RemainingDays)
+		if charges.ContractEndsAt != nil {
+			detail += fmt.Sprintf(" and ends on %s", charges.ContractEndsAt.UTC().Format("2006-01-02"))
+		}
+	}
+	return detail
 }
