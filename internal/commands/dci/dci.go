@@ -28,7 +28,7 @@ This command locks the DCI (its two Ports and its VXC) as one item. You cannot l
 
 	dciUnlockLongDesc = `Unlock a DCI, so that it can be changed or cancelled again.
 
-This command unlocks the DCI (its two Ports and its VXC) as one item. If the DCI is not locked, the command makes no change.`
+This command unlocks the DCI (its two Ports and its VXC) as one item. You cannot lock or unlock a Port or VXC of a DCI on its own. If the DCI is not locked, the command makes no change.`
 
 	dciUpdateJSONExample = `{
   "name": "Updated DCI",
