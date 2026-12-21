@@ -131,26 +131,24 @@ func promptForDCIDetails(noColor bool) (*megaport.BuyDCIRequest, error) {
 // leaves a field as it is, so the prompts cannot clear the service level
 // reference: use --service-level-reference "" for that.
 func promptForUpdateDCIDetails(noColor bool) (*dciUpdate, error) {
-	update := &dciUpdate{}
+	// An empty answer skips the field, so a nil pointer goes to newDCIUpdate.
+	var name, reference *string
 
-	name, err := utils.ResourcePrompt("dci", "Enter new DCI name (leave empty to skip): ", noColor)
+	nameAnswer, err := utils.ResourcePrompt("dci", "Enter new DCI name (leave empty to skip): ", noColor)
 	if err != nil {
 		return nil, err
 	}
-	if name = strings.TrimSpace(name); name != "" {
-		update.Name = &name
+	if strings.TrimSpace(nameAnswer) != "" {
+		name = &nameAnswer
 	}
 
-	reference, err := utils.ResourcePrompt("dci", "Enter new service level reference (leave empty to skip): ", noColor)
+	referenceAnswer, err := utils.ResourcePrompt("dci", "Enter new service level reference (leave empty to skip): ", noColor)
 	if err != nil {
 		return nil, err
 	}
-	if reference = strings.TrimSpace(reference); reference != "" {
-		update.ServiceLevelReference = &reference
+	if strings.TrimSpace(referenceAnswer) != "" {
+		reference = &referenceAnswer
 	}
 
-	if err := update.validate(); err != nil {
-		return nil, err
-	}
-	return update, nil
+	return newDCIUpdate(name, reference)
 }
