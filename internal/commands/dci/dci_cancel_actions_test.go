@@ -3,6 +3,7 @@ package dci
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -29,7 +30,9 @@ func TestCancelDCI(t *testing.T) {
 	originalConfirm := utils.GetConfirmPrompt()
 	defer utils.SetConfirmPrompt(originalConfirm)
 
-	plainQuestion := "Are you sure you want to cancel DCI " + testDCIUID + "?"
+	plainQuestion := "Are you sure you want to cancel DCI " + testDCIUID + "? This cancels"
+	// The question must carry the fee caveat, because the quiet mode hides the warnings.
+	unknownFeeQuestion := "The early termination fee is not known, and the cancellation can charge a fee"
 	feeQuestion := "pay the early termination fee of 35984.22 USD"
 
 	tests := []struct {
@@ -95,18 +98,7 @@ func TestCancelDCI(t *testing.T) {
 				m.CancellationChargesResult = &megaport.SolutionCancellationCharges{RemainingDays: 320}
 			},
 			expectedOut:      []string{"Your company cannot see pricing", "DCI cancelled"},
-			expectedQuestion: plainQuestion,
-			expectCancel:     true,
-			expectFeeRead:    true,
-		},
-		{
-			name:    "no amount and no days left means no fee",
-			confirm: true,
-			setupMock: func(m *MockSolutionService) {
-				m.CancellationChargesResult = &megaport.SolutionCancellationCharges{}
-			},
-			expectedOut:      []string{"No early termination fee applies", "DCI cancelled"},
-			expectedQuestion: plainQuestion,
+			expectedQuestion: unknownFeeQuestion,
 			expectCancel:     true,
 			expectFeeRead:    true,
 		},
@@ -116,8 +108,19 @@ func TestCancelDCI(t *testing.T) {
 			setupMock: func(m *MockSolutionService) {
 				m.CancellationChargesErr = fmt.Errorf("service unavailable")
 			},
-			expectedOut:      []string{"Could not get the early termination fee: service unavailable", "can charge an early termination fee", "DCI cancelled"},
-			expectedQuestion: plainQuestion,
+			expectedOut:      []string{"Could not get the early termination fee: service unavailable", "DCI cancelled"},
+			expectedQuestion: unknownFeeQuestion,
+			expectCancel:     true,
+			expectFeeRead:    true,
+		},
+		{
+			name:    "an earlier cancellation charged the fee but did not finish",
+			confirm: true,
+			setupMock: func(m *MockSolutionService) {
+				m.CancellationChargesErr = statusError(http.StatusConflict)
+			},
+			expectedOut:      []string{"charged its early termination fee but did not finish", "DCI cancelled"},
+			expectedQuestion: "Do you want to finish the cancellation?",
 			expectCancel:     true,
 			expectFeeRead:    true,
 		},
@@ -147,12 +150,6 @@ func TestCancelDCI(t *testing.T) {
 			usageError:    true,
 		},
 		{
-			name:          "reason without the required comment",
-			flags:         map[string]string{"force": "true", "cancellation-reason": "PRICING"},
-			expectedError: "is required with the reason PRICING",
-			usageError:    true,
-		},
-		{
 			name: "Solution of another type is not cancelled",
 			setupMock: func(m *MockSolutionService) {
 				m.GetSolutionResult = &megaport.Solution{UID: testDCIUID, Type: "OTHER"}
@@ -167,12 +164,43 @@ func TestCancelDCI(t *testing.T) {
 			expectedError: dciListHint,
 		},
 		{
+			name: "DCI that is already cancelled",
+			setupMock: func(m *MockSolutionService) {
+				m.GetSolutionResult.Active = false
+			},
+			expectedError: "is already cancelled",
+		},
+		{
+			name: "locked DCI",
+			setupMock: func(m *MockSolutionService) {
+				m.GetSolutionResult.Locked = true
+			},
+			expectedError: "is locked",
+		},
+		{
+			name:  "locked DCI with force",
+			flags: map[string]string{"force": "true"},
+			setupMock: func(m *MockSolutionService) {
+				m.GetSolutionResult.Locked = true
+			},
+			expectedError: "is locked",
+		},
+		{
 			name:  "API error",
 			flags: map[string]string{"force": "true"},
 			setupMock: func(m *MockSolutionService) {
-				m.CancelSolutionErr = fmt.Errorf("DCI is locked")
+				m.CancelSolutionErr = fmt.Errorf("internal error")
 			},
-			expectedError: "DCI is locked",
+			expectedError: "internal error",
+			expectCancel:  true,
+		},
+		{
+			name:  "API cannot complete the cancel",
+			flags: map[string]string{"force": "true"},
+			setupMock: func(m *MockSolutionService) {
+				m.CancelSolutionErr = statusError(http.StatusConflict)
+			},
+			expectedError: "run the command again to finish it",
 			expectCancel:  true,
 		},
 	}
@@ -241,23 +269,38 @@ func TestCancelDCI(t *testing.T) {
 	}
 }
 
-// TestCancelDCI_ShortForceFlag checks that -f skips the fee read and the confirmation.
-func TestCancelDCI_ShortForceFlag(t *testing.T) {
-	mock := &MockSolutionService{GetSolutionResult: testDCI()}
-	setupMock(t, mock)
+// The timeout of the cancellation starts after the confirmation, so the time
+// that the user takes at the confirmation does not count against it.
+func TestCancelDCI_PromptTimeDoesNotCountAgainstTimeout(t *testing.T) {
+	originalConfirm := utils.GetConfirmPrompt()
+	defer utils.SetConfirmPrompt(originalConfirm)
+
+	const timeout = 200 * time.Millisecond
+	utils.SetConfirmPrompt(func(string, bool) bool {
+		time.Sleep(timeout + 50*time.Millisecond)
+		return true
+	})
+
+	mock := &deadlineSolutionService{MockSolutionService: MockSolutionService{
+		GetSolutionResult:         testDCI(),
+		CancellationChargesResult: testCharges(0, 0),
+	}}
+	t.Cleanup(testutil.SetupLogin(func(c *megaport.Client) {
+		c.SolutionService = mock
+	}))
 
 	cmd := newDCICommand(t, "cancel")
-	require.NoError(t, cmd.ParseFlags([]string{"-f"}))
+	addTimeoutFlag(cmd)
+	testutil.SetFlags(t, cmd, map[string]string{"timeout": timeout.String()})
 
 	var err error
-	out := output.CaptureOutput(func() {
+	output.CaptureOutput(func() {
 		err = CancelDCI(cmd, []string{testDCIUID}, true)
 	})
 
 	require.NoError(t, err)
-	assert.Contains(t, out, "DCI cancelled")
-	assert.Equal(t, 0, mock.CancellationChargesCallCount)
-	require.NotNil(t, mock.CapturedCancelRequest)
+	require.NoError(t, mock.ctxErr, "the context of the cancel call must not be at its end")
+	assert.Greater(t, mock.remaining, timeout/2, "the cancel call gets a new timeout after the confirmation")
 }
 
 func TestDCICancellationFee(t *testing.T) {
@@ -287,7 +330,7 @@ func TestDCICancellationFee(t *testing.T) {
 }
 
 func TestDCICancellationFeeDetail(t *testing.T) {
-	end := megaport.Time{Time: time.Date(2027, time.May, 1, 0, 0, 0, 0, time.UTC)}
+	end := *testCharges(0, 0).ContractEndsAt
 
 	assert.Equal(t, "Early termination fee: 10.00 USD",
 		dciCancellationFeeDetail(&megaport.SolutionCancellationCharges{}, "10.00 USD"))

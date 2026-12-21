@@ -56,6 +56,12 @@ func TestDCICommandFlags(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("cancel has -f for --force", func(t *testing.T) {
+		flag := newDCICommand(t, "cancel").Flags().ShorthandLookup("f")
+		require.NotNil(t, flag)
+		assert.Equal(t, "force", flag.Name)
+	})
 }
 
 func TestDCICommandArgs(t *testing.T) {

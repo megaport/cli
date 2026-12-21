@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/megaport/megaport-cli/internal/base/exitcodes"
 	"github.com/megaport/megaport-cli/internal/base/output"
@@ -49,6 +50,13 @@ func CancelDCI(cmd *cobra.Command, args []string, noColor bool) error {
 		return err
 	}
 
+	// Refuse here what the API refuses, so the command never shows a fee or
+	// asks the user to confirm a cancellation that cannot be made.
+	if err := checkDCICanBeCancelled(dci); err != nil {
+		output.PrintError("%v", noColor, err)
+		return err
+	}
+
 	if !force {
 		if err := confirmDCICancellation(ctx, client, dci, noColor); err != nil {
 			return err
@@ -75,6 +83,10 @@ func CancelDCI(cmd *cobra.Command, args []string, noColor bool) error {
 	spinner.Stop()
 
 	if err != nil {
+		if dciErrorHasStatus(err, http.StatusConflict) {
+			// The API answers 409 when it cannot complete the cancel. The DCI stays active.
+			err = fmt.Errorf("the cancellation did not finish and the DCI is still active, run the command again to finish it: %w", err)
+		}
 		return dciError("cancel DCI", dciUID, err, noColor)
 	}
 
@@ -82,10 +94,25 @@ func CancelDCI(cmd *cobra.Command, args []string, noColor bool) error {
 	return nil
 }
 
+// checkDCICanBeCancelled returns an error for a DCI that the API refuses to
+// cancel: one that is already cancelled, or one that is locked.
+func checkDCICanBeCancelled(dci *megaport.Solution) error {
+	if !dci.Active {
+		return fmt.Errorf("DCI %s is already cancelled", dci.UID)
+	}
+	if dci.Locked {
+		return fmt.Errorf("DCI %s is locked, unlock it before you cancel it", dci.UID)
+	}
+	return nil
+}
+
 // confirmDCICancellation shows the early termination fee of a DCI, then asks the
 // user to confirm the cancellation. It returns a Cancelled error when the user
 // declines. A failed read of the fee does not stop the command: the user then
 // decides without the amount.
+//
+// The question always says what the user must know about the fee, because the
+// quiet mode hides the lines printed before it.
 func confirmDCICancellation(ctx context.Context, client *megaport.Client, dci *megaport.Solution, noColor bool) error {
 	feeSpinner := output.PrintCustomSpinner("Getting the early termination fee of DCI", dci.UID, noColor)
 
@@ -93,18 +120,27 @@ func confirmDCICancellation(ctx context.Context, client *megaport.Client, dci *m
 
 	feeSpinner.Stop()
 
-	question := fmt.Sprintf("Are you sure you want to cancel DCI %s? This cancels both Ports and the VXC", dci.UID)
+	const scope = "This cancels both Ports and the VXC"
+	unknownFeeQuestion := fmt.Sprintf("Are you sure you want to cancel DCI %s? The early termination fee is not known, and the cancellation can charge a fee. %s", dci.UID, scope)
+
+	var question string
 	switch fee, known := dciCancellationFee(charges); {
+	case dciErrorHasStatus(err, http.StatusConflict):
+		// The API answers 409 once a cancellation has charged its fee but not finished.
+		output.PrintWarning("An earlier cancellation of this DCI charged its early termination fee but did not finish", noColor)
+		question = fmt.Sprintf("An earlier cancellation of DCI %s charged its early termination fee but did not finish. Do you want to finish the cancellation? %s", dci.UID, scope)
 	case err != nil:
 		output.PrintWarning("Could not get the early termination fee: %v", noColor, err)
-		output.PrintWarning("The cancellation can charge an early termination fee", noColor)
+		question = unknownFeeQuestion
 	case !known:
-		output.PrintWarning("Your company cannot see pricing, so the early termination fee is not shown. The cancellation can charge a fee", noColor)
+		output.PrintWarning("Your company cannot see pricing, so the early termination fee is not shown", noColor)
+		question = unknownFeeQuestion
 	case fee == "":
 		output.PrintInfo("No early termination fee applies to this cancellation", noColor)
+		question = fmt.Sprintf("Are you sure you want to cancel DCI %s? %s", dci.UID, scope)
 	default:
 		output.PrintWarning("%s", noColor, dciCancellationFeeDetail(charges, fee))
-		question = fmt.Sprintf("Are you sure you want to cancel DCI %s and pay the early termination fee of %s? This cancels both Ports and the VXC", dci.UID, fee)
+		question = fmt.Sprintf("Are you sure you want to cancel DCI %s and pay the early termination fee of %s? %s", dci.UID, fee, scope)
 	}
 
 	if !utils.ConfirmPrompt(question, noColor) {

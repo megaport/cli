@@ -565,8 +565,13 @@ func wrapDCIError(uid string, err error) error {
 }
 
 func isDCINotFound(err error) bool {
+	return dciErrorHasStatus(err, http.StatusNotFound)
+}
+
+// dciErrorHasStatus reports if err is an API error with the given HTTP status.
+func dciErrorHasStatus(err error, status int) bool {
 	var apiErr *megaport.ErrorResponse
-	return errors.As(err, &apiErr) && apiErr.Response != nil && apiErr.Response.StatusCode == http.StatusNotFound
+	return errors.As(err, &apiErr) && apiErr.Response != nil && apiErr.Response.StatusCode == status
 }
 
 // dciError reports a failed action on one DCI, such as "get DCI". It adds a
