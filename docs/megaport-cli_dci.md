@@ -1,12 +1,12 @@
 # dci
 
-Buy, list, and view Data Centre Interconnects (DCIs) in the Megaport API
+Buy, list, view, and update Data Centre Interconnects (DCIs) in the Megaport API
 
 ## Description
 
-Buy, list, and view Data Centre Interconnects (DCIs) in the Megaport API.
+Buy, list, view, and update Data Centre Interconnects (DCIs) in the Megaport API.
 
-A DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item. Use these commands to buy a DCI, list your DCIs, get the details of a DCI, and check its status.
+A DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item. Use these commands to buy a DCI, list your DCIs, get the details of a DCI, check its status, and change its name or service level reference.
 
 ### Example Usage
 
@@ -15,6 +15,7 @@ A DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancel
   megaport-cli dci get [dciUID]
   megaport-cli dci status [dciUID]
   megaport-cli dci buy --interactive
+  megaport-cli dci update [dciUID] --name "Updated DCI"
 ```
 
 ## Usage
@@ -34,4 +35,5 @@ megaport-cli dci [flags]
 * [get](megaport-cli_dci_get.md)
 * [list](megaport-cli_dci_list.md)
 * [status](megaport-cli_dci_status.md)
+* [update](megaport-cli_dci_update.md)
 

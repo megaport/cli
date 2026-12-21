@@ -31,8 +31,59 @@ type buyDCIJSON struct {
 	BEndDiversityZone     string `json:"bEndDiversityZone"`
 }
 
+// dciUpdate holds the fields `dci update` changes. A nil field is left as it is.
+// The API sets both fields on every update, so the command fills a nil field
+// with the DCI's current value before it sends the request. The JSON tags are
+// for the JSON input of `dci update`, which decodes into this type.
+type dciUpdate struct {
+	Name                  *string `json:"name"`
+	ServiceLevelReference *string `json:"serviceLevelReference"`
+}
+
+// errNoDCIUpdateField is the error for a `dci update` that changes no field.
+var errNoDCIUpdateField = errors.New("at least one field must be updated")
+
+// newDCIUpdate builds and validates the update from the input of one input
+// mode. All three input modes use it, so the same input gives the same update.
+// It trims both fields, as newDCIRequest does for `dci buy`. A nil field stays
+// nil. A reference of only spaces becomes empty, which clears the reference.
+func newDCIUpdate(name, serviceLevelReference *string) (*dciUpdate, error) {
+	update := &dciUpdate{
+		Name:                  trimmedCopy(name),
+		ServiceLevelReference: trimmedCopy(serviceLevelReference),
+	}
+	if err := update.validate(); err != nil {
+		return nil, err
+	}
+	return update, nil
+}
+
+// trimmedCopy returns a pointer to a trimmed copy of s, or nil for a nil s.
+func trimmedCopy(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*s)
+	return &trimmed
+}
+
+func (u *dciUpdate) validate() error {
+	if u.Name == nil && u.ServiceLevelReference == nil {
+		return exitcodes.NewUsageError(errNoDCIUpdateField)
+	}
+	if u.Name != nil {
+		if err := validation.ValidateDCIName(*u.Name); err != nil {
+			return err
+		}
+	}
+	if u.ServiceLevelReference != nil {
+		return validation.ValidateDCIServiceLevelReference(*u.ServiceLevelReference)
+	}
+	return nil
+}
+
 // decodeStrictJSON rejects an unknown field, so a misspelled field fails
-// instead of being dropped from an order. It also rejects content after the
+// instead of being dropped from an order or an update. It also rejects content after the
 // first JSON value, such as a second object.
 func decodeStrictJSON(data []byte, v interface{}) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -104,4 +155,33 @@ func processFlagDCIInput(cmd *cobra.Command) (*megaport.BuyDCIRequest, error) {
 		AEndDiversityZone:     aEndDiversityZone,
 		BEndDiversityZone:     bEndDiversityZone,
 	})
+}
+
+func processJSONUpdateDCIInput(jsonStr, jsonFile string) (*dciUpdate, error) {
+	jsonData, err := utils.ReadJSONInput(jsonStr, jsonFile)
+	if err != nil {
+		return nil, exitcodes.NewUsageError(err)
+	}
+
+	in := dciUpdate{}
+	if err := decodeStrictJSON(jsonData, &in); err != nil {
+		return nil, exitcodes.NewUsageError(err)
+	}
+
+	return newDCIUpdate(in.Name, in.ServiceLevelReference)
+}
+
+func processFlagUpdateDCIInput(cmd *cobra.Command) (*dciUpdate, error) {
+	var name, reference *string
+	// Flag read errors are intentionally ignored — flags are registered by the command builder.
+	if cmd.Flags().Changed(nameFlagName) {
+		value, _ := cmd.Flags().GetString(nameFlagName)
+		name = &value
+	}
+	// An explicit empty value clears the reference.
+	if cmd.Flags().Changed(serviceLevelReferenceFlagName) {
+		value, _ := cmd.Flags().GetString(serviceLevelReferenceFlagName)
+		reference = &value
+	}
+	return newDCIUpdate(name, reference)
 }

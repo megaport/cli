@@ -9,16 +9,33 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const exampleDCIUID = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+const (
+	exampleDCIUID = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+
+	dciUpdateLongDesc = `Update a DCI in the Megaport API.
+
+This command changes the name, the service level reference, or both. A flag or a JSON field that you leave out keeps its current value. An empty service level reference clears it. The command shows the changes after the update.`
+
+	dciUpdateJSONExample = `{
+  "name": "Updated DCI",
+  "serviceLevelReference": "PO-5678"
+}`
+)
+
+// dciExample returns an example command line for a dci subcommand.
+func dciExample(args string) string {
+	return "megaport-cli dci " + args
+}
 
 // AddCommandsTo builds the dci commands and adds them to the root command.
 func AddCommandsTo(rootCmd *cobra.Command) {
-	dciCmd := cmdbuilder.NewCommand("dci", "Buy, list, and view Data Centre Interconnects (DCIs) in the Megaport API").
-		WithLongDesc("Buy, list, and view Data Centre Interconnects (DCIs) in the Megaport API.\n\nA DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item. Use these commands to buy a DCI, list your DCIs, get the details of a DCI, and check its status.").
+	dciCmd := cmdbuilder.NewCommand("dci", "Buy, list, view, and update Data Centre Interconnects (DCIs) in the Megaport API").
+		WithLongDesc("Buy, list, view, and update Data Centre Interconnects (DCIs) in the Megaport API.\n\nA DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item. Use these commands to buy a DCI, list your DCIs, get the details of a DCI, check its status, and change its name or service level reference.").
 		WithExample("megaport-cli dci list").
 		WithExample("megaport-cli dci get [dciUID]").
 		WithExample("megaport-cli dci status [dciUID]").
 		WithExample("megaport-cli dci buy --interactive").
+		WithExample(dciExample(`update [dciUID] --name "Updated DCI"`)).
 		WithRootCmd(rootCmd).
 		Build()
 
@@ -27,6 +44,7 @@ func AddCommandsTo(rootCmd *cobra.Command) {
 		buildListCmd(rootCmd),
 		buildGetCmd(rootCmd),
 		buildStatusCmd(rootCmd),
+		buildUpdateCmd(rootCmd),
 	)
 
 	rootCmd.AddCommand(dciCmd)
@@ -125,5 +143,37 @@ func buildStatusCmd(rootCmd *cobra.Command) *cobra.Command {
 		WithExample(fmt.Sprintf("megaport-cli dci status %s --watch --interval 10s", exampleDCIUID)).
 		WithRootCmd(rootCmd).
 		WithAliases([]string{"st"}).
+		Build()
+}
+
+func buildUpdateCmd(rootCmd *cobra.Command) *cobra.Command {
+	slrDesc := fmt.Sprintf(
+		"The new service level reference (maximum %d characters). An empty value clears it",
+		validation.MaxDCIServiceLevelReferenceLength,
+	)
+
+	return cmdbuilder.NewCommand("update", "Update the name or the service level reference of a DCI").
+		WithArgs(cobra.ExactArgs(1)).
+		WithColorAwareRunFunc(UpdateDCI).
+		WithInteractiveFlag().
+		WithDCIUpdateFlags().
+		WithJSONConfigFlags().
+		WithLongDesc(dciUpdateLongDesc).
+		WithOptionalFlag(nameFlagName, "The new name of the DCI").
+		WithOptionalFlag(serviceLevelReferenceFlagName, slrDesc).
+		WithExample(dciExample("update " + exampleDCIUID + " --interactive")).
+		WithExample(dciExample(`update ` + exampleDCIUID + ` --name "Updated DCI"`)).
+		WithExample(dciExample(`update ` + exampleDCIUID + ` --service-level-reference "PO-5678"`)).
+		WithExample(dciExample(`update ` + exampleDCIUID + ` --service-level-reference ""`)).
+		WithExample(dciExample(`update ` + exampleDCIUID + ` --json '{"name":"Updated DCI","serviceLevelReference":"PO-5678"}'`)).
+		WithExample(dciExample("update " + exampleDCIUID + " --json-file ./update-dci-config.json")).
+		WithJSONExample(dciUpdateJSONExample).
+		WithImportantNote("At least one update flag must be provided when not using --interactive, --json, or --json-file").
+		WithImportantNote(`To clear the service level reference, give an empty value: --service-level-reference "". The interactive mode cannot clear it`).
+		WithImportantNote("The name cannot be empty").
+		WithImportantNote("The API refuses to update a locked DCI").
+		WithImportantNote("The API refuses a change of the service level reference while the DCI is inactive or one of its Ports or its VXC is locked").
+		WithRootCmd(rootCmd).
+		WithConditionalRequirements("at_least_one:" + nameFlagName + "," + serviceLevelReferenceFlagName).
 		Build()
 }
