@@ -15,9 +15,9 @@ const MaxDCIServiceLevelReferenceLength = 255
 // MaxDCICancellationCommentLength is the longest cancellation comment, in characters, the API accepts on a DCI.
 const MaxDCICancellationCommentLength = 400
 
-// ValidDCICancellationReasons lists the cancellation reasons that a customer can
-// give for a DCI. BILLING_ISSUES is not in the list, because the API keeps it
-// for internal use.
+// ValidDCICancellationReasons lists the cancellation reasons that the Megaport
+// Portal offers. The API also accepts BILLING_ISSUES, which the Portal does not
+// offer.
 var ValidDCICancellationReasons = []string{
 	megaport.SolutionCancellationReasonMovedToCloudNative,
 	megaport.SolutionCancellationReasonOther,
