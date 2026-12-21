@@ -18,7 +18,7 @@ Before the confirmation, the command gets the early termination fee from the API
 ### Important Notes
   - This command cancels both Ports and the VXC of the DCI
   - A cancellation before the end of the term can charge an early termination fee. With --force, the command does not show the fee
-  - The API refuses to cancel a locked DCI
+  - The command refuses to cancel a DCI that is locked or already cancelled
   - Every cancellation reason requires a cancellation comment
 
 ### Example Usage

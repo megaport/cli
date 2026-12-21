@@ -974,12 +974,7 @@ func TestBuyDCI_PromptTimeDoesNotCountAgainstTimeout(t *testing.T) {
 	}))
 
 	cmd := newDCICommand(t, "buy")
-	// The root command registers --timeout as a persistent flag, so the test
-	// gives the command a parent that does the same.
-	root := &cobra.Command{Use: "megaport-cli"}
-	root.PersistentFlags().Duration("timeout", 0, "")
-	root.AddCommand(cmd)
-	cmd.InheritedFlags()
+	addTimeoutFlag(cmd)
 	testutil.SetFlags(t, cmd, map[string]string{"interactive": "true", "no-wait": "true", "timeout": timeout.String()})
 
 	var err error
@@ -992,17 +987,37 @@ func TestBuyDCI_PromptTimeDoesNotCountAgainstTimeout(t *testing.T) {
 	assert.Greater(t, mock.remaining, timeout/2, "the order call gets a new timeout after the confirmation")
 }
 
-// deadlineSolutionService records the state of the context of the order call.
+// addTimeoutFlag gives the command the --timeout flag. The root command
+// registers --timeout as a persistent flag, so addTimeoutFlag gives the command
+// a parent that does the same.
+func addTimeoutFlag(cmd *cobra.Command) {
+	root := &cobra.Command{Use: "megaport-cli"}
+	root.PersistentFlags().Duration("timeout", 0, "")
+	root.AddCommand(cmd)
+	cmd.InheritedFlags()
+}
+
+// deadlineSolutionService records the state of the context of the order call
+// and of the cancel call.
 type deadlineSolutionService struct {
 	MockSolutionService
 	ctxErr    error
 	remaining time.Duration
 }
 
-func (d *deadlineSolutionService) BuyDCI(ctx context.Context, req *megaport.BuyDCIRequest) (*megaport.BuyDCIResponse, error) {
+func (d *deadlineSolutionService) record(ctx context.Context) {
 	d.ctxErr = ctx.Err()
 	if deadline, ok := ctx.Deadline(); ok {
 		d.remaining = time.Until(deadline)
 	}
+}
+
+func (d *deadlineSolutionService) BuyDCI(ctx context.Context, req *megaport.BuyDCIRequest) (*megaport.BuyDCIResponse, error) {
+	d.record(ctx)
 	return d.MockSolutionService.BuyDCI(ctx, req)
+}
+
+func (d *deadlineSolutionService) CancelSolution(ctx context.Context, req *megaport.CancelSolutionRequest) error {
+	d.record(ctx)
+	return d.MockSolutionService.CancelSolution(ctx, req)
 }

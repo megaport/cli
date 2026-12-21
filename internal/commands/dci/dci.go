@@ -203,7 +203,7 @@ func buildCancelCmd(rootCmd *cobra.Command) *cobra.Command {
 		WithOptionalFlag(cancellationCommentFlagName, commentDesc).
 		WithImportantNote("This command cancels both Ports and the VXC of the DCI").
 		WithImportantNote("A cancellation before the end of the term can charge an early termination fee. With --force, the command does not show the fee").
-		WithImportantNote("The API refuses to cancel a locked DCI").
+		WithImportantNote("The command refuses to cancel a DCI that is locked or already cancelled").
 		WithImportantNote("Every cancellation reason requires a cancellation comment").
 		WithExample(dciExample("cancel " + exampleDCIUID)).
 		WithExample(dciExample("cancel " + exampleDCIUID + " --force")).
