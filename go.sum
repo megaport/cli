@@ -70,8 +70,8 @@ github.com/mattn/go-isatty v0.0.20/go.mod h1:W+V8PltTTMOvKvAeJH7IuucS94S2C6jfK/D
 github.com/mattn/go-runewidth v0.0.12/go.mod h1:RAqKPSqVFrSLVXbA8x7dzmKdmGzieGRCM46jaSJTDAk=
 github.com/mattn/go-runewidth v0.0.17 h1:78v8ZlW0bP43XfmAfPsdXcoNCelfMHsDmd/pkENfrjQ=
 github.com/mattn/go-runewidth v0.0.17/go.mod h1:Jdepj2loyihRzMpdS35Xk/zdY8IAYHsh153qUoGf23w=
-github.com/megaport/megaportgo v1.45.0 h1:dvhm7MAueDufSZLx0U9XgxLX4n/qDANUC/PbTLKrll8=
-github.com/megaport/megaportgo v1.45.0/go.mod h1:T9L83NC5tcNSo8ThcTxIGzTLe/BzM8Mr3+pGUhGfQ4c=
+github.com/megaport/megaportgo v1.46.0 h1:MtxDVjnj5TVNsOeytWDEzkW5OZJUGFK61KF9IKytDzA=
+github.com/megaport/megaportgo v1.46.0/go.mod h1:T9L83NC5tcNSo8ThcTxIGzTLe/BzM8Mr3+pGUhGfQ4c=
 github.com/mgutz/ansi v0.0.0-20200706080929-d51e80ef957d h1:5PJl274Y63IEHC+7izoQE9x6ikvDFZS2mDVS3drnohI=
 github.com/mgutz/ansi v0.0.0-20200706080929-d51e80ef957d/go.mod h1:01TrycV0kFyexm33Z7vhZRXopbI8J3TDReVlkTgMUxE=
 github.com/microcosm-cc/bluemonday v1.0.27 h1:MpEUotklkwCSLeH+Qdx1VJgNqLlpY2KXwXFM08ygZfk=

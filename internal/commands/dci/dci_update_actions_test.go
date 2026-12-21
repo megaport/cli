@@ -2,6 +2,8 @@ package dci
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -10,29 +12,36 @@ import (
 	"github.com/megaport/megaport-cli/internal/utils"
 	"github.com/megaport/megaport-cli/internal/validation"
 	megaport "github.com/megaport/megaportgo"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestSelectUpdateInputMode(t *testing.T) {
+// TestResolveDCIUpdate checks which input mode `dci update` uses for each flag
+// combination. A nil wantName or wantReference means that the field is not set.
+// TestUpdateDCI_NoInputThroughRootCommand covers a call with no input.
+func TestResolveDCIUpdate(t *testing.T) {
+	str := func(s string) *string { return &s }
+
+	jsonFile := filepath.Join(t.TempDir(), "update.json")
+	require.NoError(t, os.WriteFile(jsonFile, []byte(`{"name":"from file"}`), 0o600))
+
 	tests := []struct {
-		name    string
-		flags   map[string]string
-		want    updateInputMode
-		wantErr error
+		name          string
+		flags         map[string]string
+		wantName      *string
+		wantReference *string
+		wantErr       error
 	}{
-		{name: "JSON string", flags: map[string]string{"json": `{"name":"a"}`}, want: inputModeJSON},
-		{name: "JSON file", flags: map[string]string{"json-file": "./update.json"}, want: inputModeJSON},
-		{name: "name flag", flags: map[string]string{"name": "a"}, want: inputModeFlags},
-		{name: "reference flag", flags: map[string]string{"service-level-reference": "PO-1"}, want: inputModeFlags},
-		{name: "an empty reference flag is flag input", flags: map[string]string{"service-level-reference": ""}, want: inputModeFlags},
-		{name: "interactive", flags: map[string]string{"interactive": "true"}, want: inputModeInteractive},
-		{name: "JSON is used before flags", flags: map[string]string{"json": `{"name":"a"}`, "name": "b"}, want: inputModeJSON},
-		{name: "an empty JSON string is not JSON input", flags: map[string]string{"json": "", "name": "b"}, want: inputModeFlags},
-		{name: "interactive with a flag", flags: map[string]string{"interactive": "true", "name": "a"}, want: inputModeNone, wantErr: utils.ErrInteractiveConflict},
-		{name: "interactive with JSON", flags: map[string]string{"interactive": "true", "json": `{"name":"a"}`}, want: inputModeNone, wantErr: utils.ErrInteractiveConflict},
-		{name: "an empty JSON string alone is no input", flags: map[string]string{"json": ""}, want: inputModeNone, wantErr: errNoDCIUpdateField},
-		{name: "no input", flags: map[string]string{}, want: inputModeNone, wantErr: errNoDCIUpdateField},
+		{name: "JSON string", flags: map[string]string{"json": `{"name":"a"}`}, wantName: str("a")},
+		{name: "JSON file", flags: map[string]string{"json-file": jsonFile}, wantName: str("from file")},
+		{name: "name flag", flags: map[string]string{"name": "a"}, wantName: str("a")},
+		{name: "reference flag", flags: map[string]string{"service-level-reference": "PO-1"}, wantReference: str("PO-1")},
+		{name: "an empty reference flag is flag input", flags: map[string]string{"service-level-reference": ""}, wantReference: str("")},
+		{name: "JSON is used before flags", flags: map[string]string{"json": `{"name":"a"}`, "name": "b"}, wantName: str("a")},
+		{name: "an empty JSON string is not JSON input", flags: map[string]string{"json": "", "name": "b"}, wantName: str("b")},
+		{name: "interactive with a flag", flags: map[string]string{"interactive": "true", "name": "a"}, wantErr: utils.ErrInteractiveConflict},
+		{name: "interactive with JSON", flags: map[string]string{"interactive": "true", "json": `{"name":"a"}`}, wantErr: utils.ErrInteractiveConflict},
 	}
 
 	for _, tt := range tests {
@@ -40,15 +49,59 @@ func TestSelectUpdateInputMode(t *testing.T) {
 			cmd := newDCICommand(t, "update")
 			testutil.SetFlags(t, cmd, tt.flags)
 
-			mode, err := selectUpdateInputMode(cmd)
+			var update *dciUpdate
+			var err error
+			output.CaptureOutput(func() {
+				update, err = resolveDCIUpdate(cmd, true)
+			})
 
-			assert.Equal(t, tt.want, mode)
-			if tt.wantErr == nil {
-				require.NoError(t, err)
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+				assertUsageError(t, err)
+				assert.Nil(t, update)
 				return
 			}
-			require.ErrorIs(t, err, tt.wantErr)
+			require.NoError(t, err)
+			require.NotNil(t, update)
+			assert.Equal(t, tt.wantName, update.Name)
+			assert.Equal(t, tt.wantReference, update.ServiceLevelReference)
+		})
+	}
+}
+
+// TestUpdateDCI_NoInputThroughRootCommand runs `dci update` through the root
+// command, as a user does. The pre-run check of the command refuses a call with
+// no input before UpdateDCI runs, so this is the error that the user sees.
+func TestUpdateDCI_NoInputThroughRootCommand(t *testing.T) {
+	const wantErr = "at least one of these flags must be set: name, service-level-reference"
+
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{name: "no flags", args: []string{"dci", "update", testDCIUID}},
+		{name: "an empty JSON string alone", args: []string{"dci", "update", testDCIUID, "--json", ""}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mock := &MockSolutionService{GetSolutionResult: testDCI()}
+			setupMock(t, mock)
+
+			root := &cobra.Command{Use: "megaport-cli"}
+			AddCommandsTo(root)
+			root.SetArgs(tt.args)
+
+			var err error
+			output.CaptureOutput(func() {
+				err = root.Execute()
+			})
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), wantErr)
 			assertUsageError(t, err)
+			assert.Equal(t, 0, mock.GetSolutionCallCount)
+			assert.Nil(t, mock.CapturedUpdateRequest)
 		})
 	}
 }
@@ -94,13 +147,29 @@ func TestUpdateDCI(t *testing.T) {
 			wantReference: "",
 		},
 		{
-			name:          "a reference of only spaces is sent, and the API clears it",
+			name:          "a reference of only spaces clears it",
 			flags:         map[string]string{"service-level-reference": "  "},
 			expectedOut:   []string{"DCI updated", "Service Level Reference: PO-1234 → (none)"},
 			unexpectedOut: []string{"Name:"},
 			expectUpdate:  true,
 			wantName:      "Sydney to Melbourne",
-			wantReference: "  ",
+			wantReference: "",
+		},
+		{
+			name:          "flag values are trimmed",
+			flags:         map[string]string{"name": "  New Name  ", "service-level-reference": "  PO-5678  "},
+			expectedOut:   []string{"DCI updated", "Name: Sydney to Melbourne → New Name", "Service Level Reference: PO-1234 → PO-5678"},
+			expectUpdate:  true,
+			wantName:      "New Name",
+			wantReference: "PO-5678",
+		},
+		{
+			name:          "JSON values are trimmed",
+			flags:         map[string]string{"json": `{"name":"  JSON Name  ","serviceLevelReference":"  PO-J  "}`},
+			expectedOut:   []string{"DCI updated", "Name: Sydney to Melbourne → JSON Name", "Service Level Reference: PO-1234 → PO-J"},
+			expectUpdate:  true,
+			wantName:      "JSON Name",
+			wantReference: "PO-J",
 		},
 		{
 			name:  "DCI not found",
@@ -155,12 +224,6 @@ func TestUpdateDCI(t *testing.T) {
 			expectNoRead:  true,
 		},
 		{
-			name:          "no input",
-			flags:         map[string]string{},
-			expectedError: "at least one field must be updated",
-			expectNoRead:  true,
-		},
-		{
 			name:  "Solution of another type is not updated",
 			flags: map[string]string{"name": "New Name"},
 			setupMock: func(m *MockSolutionService) {
@@ -183,11 +246,10 @@ func TestUpdateDCI(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// The second read returns what the API stores after the update. The
-			// API clears a reference of only spaces.
+			// The second read returns what the API stores after the update.
 			updated := testDCI()
 			updated.Name = tt.wantName
-			updated.ServiceLevelReference = strings.TrimSpace(tt.wantReference)
+			updated.ServiceLevelReference = tt.wantReference
 
 			mock := &MockSolutionService{GetSolutionResults: []*megaport.Solution{testDCI(), updated}}
 			if tt.setupMock != nil {

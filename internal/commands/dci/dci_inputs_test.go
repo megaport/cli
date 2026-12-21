@@ -178,6 +178,48 @@ func TestProcessJSONDCIInput_DiversityZone(t *testing.T) {
 	assert.Contains(t, err.Error(), "A-End diversity zone")
 }
 
+func TestNewDCIUpdate(t *testing.T) {
+	str := func(s string) *string { return &s }
+
+	t.Run("both fields are trimmed", func(t *testing.T) {
+		update, err := newDCIUpdate(str("  New Name  "), str("\tPO-1 \n"))
+		require.NoError(t, err)
+		assert.Equal(t, str("New Name"), update.Name)
+		assert.Equal(t, str("PO-1"), update.ServiceLevelReference)
+	})
+
+	t.Run("a nil field stays nil", func(t *testing.T) {
+		update, err := newDCIUpdate(str("New Name"), nil)
+		require.NoError(t, err)
+		assert.Nil(t, update.ServiceLevelReference)
+	})
+
+	t.Run("a reference of only spaces becomes empty", func(t *testing.T) {
+		update, err := newDCIUpdate(nil, str("   "))
+		require.NoError(t, err)
+		assert.Equal(t, str(""), update.ServiceLevelReference)
+	})
+
+	t.Run("a name of only spaces is refused", func(t *testing.T) {
+		_, err := newDCIUpdate(str("   "), nil)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "DCI name")
+	})
+
+	t.Run("the input is not changed", func(t *testing.T) {
+		name := "  New Name  "
+		_, err := newDCIUpdate(&name, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "  New Name  ", name)
+	})
+
+	t.Run("no fields", func(t *testing.T) {
+		_, err := newDCIUpdate(nil, nil)
+		require.ErrorIs(t, err, errNoDCIUpdateField)
+		assertUsageError(t, err)
+	})
+}
+
 func TestProcessJSONUpdateDCIInput(t *testing.T) {
 	t.Run("name only leaves the reference nil", func(t *testing.T) {
 		update, err := processJSONUpdateDCIInput(`{"name":"New Name"}`, "")

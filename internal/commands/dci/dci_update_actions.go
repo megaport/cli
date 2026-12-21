@@ -1,9 +1,6 @@
 package dci
 
 import (
-	"fmt"
-
-	"github.com/megaport/megaport-cli/internal/base/exitcodes"
 	"github.com/megaport/megaport-cli/internal/base/output"
 	"github.com/megaport/megaport-cli/internal/commands/config"
 	"github.com/megaport/megaport-cli/internal/utils"
@@ -11,78 +8,28 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The names of the flags that `dci update` reads.
+// The names of the flags that `dci update` changes.
 const (
-	interactiveFlagName           = "interactive"
-	jsonFlagName                  = "json"
-	jsonFileFlagName              = "json-file"
 	nameFlagName                  = "name"
 	serviceLevelReferenceFlagName = "service-level-reference"
 )
 
-// updateInputMode is the input mode of one `dci update` call.
-type updateInputMode int
-
-const (
-	inputModeNone updateInputMode = iota
-	inputModeJSON
-	inputModeFlags
-	inputModeInteractive
-)
-
-// selectUpdateInputMode checks the flag combination and returns the input mode
-func selectUpdateInputMode(cmd *cobra.Command) (updateInputMode, error) {
-	flags := cmd.Flags()
-
-	interactive, _ := flags.GetBool(interactiveFlagName)
-	jsonStr, _ := flags.GetString(jsonFlagName)
-	jsonFile, _ := flags.GetString(jsonFileFlagName)
-
-	if err := utils.CheckInteractiveConflict(interactive, utils.HasConflictingInputFlags(cmd)); err != nil {
-		return inputModeNone, err
-	}
-	switch {
-	case jsonStr != "" || jsonFile != "":
-		return inputModeJSON, nil
-	case flags.Changed(nameFlagName) || flags.Changed(serviceLevelReferenceFlagName):
-		return inputModeFlags, nil
-	case interactive:
-		return inputModeInteractive, nil
-	default:
-		return inputModeNone, exitcodes.NewUsageError(errNoDCIUpdateField)
-	}
-}
-
 // resolveDCIUpdate gets the fields that `dci update` changes from one input
+// mode: JSON, flags, or prompts. utils.ResolveInput selects the mode and prints
+// an error before it returns it.
 func resolveDCIUpdate(cmd *cobra.Command, noColor bool) (*dciUpdate, error) {
-	mode, err := selectUpdateInputMode(cmd)
-	if err != nil {
-		output.PrintError("%v", noColor, err)
-		return nil, err
-	}
-
-	var update *dciUpdate
-	switch mode {
-	case inputModeJSON:
-		output.PrintInfo("Using JSON input", noColor)
-		jsonStr, _ := cmd.Flags().GetString(jsonFlagName)
-		jsonFile, _ := cmd.Flags().GetString(jsonFileFlagName)
-		update, err = processJSONUpdateDCIInput(jsonStr, jsonFile)
-	case inputModeFlags:
-		output.PrintInfo("Using flag input", noColor)
-		update, err = processFlagUpdateDCIInput(cmd)
-	case inputModeInteractive:
-		output.PrintInfo("Starting interactive mode", noColor)
-		update, err = promptForUpdateDCIDetails(noColor)
-	default:
-		err = fmt.Errorf("unknown input mode: %d", mode)
-	}
-
-	if err != nil {
-		output.PrintError("Failed to process input: %v", noColor, err)
-		return nil, err
-	}
-	return update, nil
+	return utils.ResolveInput(utils.InputConfig[*dciUpdate]{
+		ResourceName: "DCI",
+		Cmd:          cmd,
+		NoColor:      noColor,
+		// Changed, not the value: an explicit empty reference is flag input.
+		FlagsProvided: func() bool {
+			return cmd.Flags().Changed(nameFlagName) || cmd.Flags().Changed(serviceLevelReferenceFlagName)
+		},
+		FromJSON:   processJSONUpdateDCIInput,
+		FromFlags:  func() (*dciUpdate, error) { return processFlagUpdateDCIInput(cmd) },
+		FromPrompt: func() (*dciUpdate, error) { return promptForUpdateDCIDetails(noColor) },
+	})
 }
 
 // UpdateDCI changes the name, the service level reference, or both, of a DCI.
