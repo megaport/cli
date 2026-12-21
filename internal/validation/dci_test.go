@@ -153,3 +153,25 @@ func TestValidateDCICancellation(t *testing.T) {
 		})
 	}
 }
+
+// TestValidDCICancellationReasons fails if a reason is added to the list, or
+// removed from it. The list is the nine reasons that the Megaport Portal
+// offers. BILLING_ISSUES is left out on purpose.
+func TestValidDCICancellationReasons(t *testing.T) {
+	assert.Equal(t, []string{
+		"MOVED_TO_CLOUD_NATIVE_SOL",
+		"OTHER",
+		"PRICING",
+		"PRODUCT_PERFORMANCE",
+		"PROJECT_ENDED",
+		"PROOF_OF_CONCEPT",
+		"SERVICE_MOVED",
+		"SERVICE_ORDERED_IN_ERROR",
+		"SWITCHING_PROVIDER",
+	}, ValidDCICancellationReasons)
+	assert.NotContains(t, ValidDCICancellationReasons, megaport.SolutionCancellationReasonBillingIssues)
+
+	for _, reason := range ValidDCICancellationReasons {
+		assert.NoError(t, ValidateDCICancellation(reason, "comment"), reason)
+	}
+}
