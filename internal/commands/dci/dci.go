@@ -12,9 +12,9 @@ import (
 const (
 	exampleDCIUID = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
 
-	dciRootLongDesc = `Buy, list, view, and update Data Centre Interconnects (DCIs) in the Megaport API.
+	dciRootLongDesc = `Buy, list, view, lock, unlock, and update Data Centre Interconnects (DCIs) in the Megaport API.
 
-A DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item. Use these commands to buy a DCI, list your DCIs, get the details of a DCI, check its status, and change its name or service level reference.`
+A DCI is two Ports joined by one VXC. Megaport orders, prices, bills, locks, and cancels a DCI as one item. Use these commands to buy a DCI, list your DCIs, get the details of a DCI, check its status, lock and unlock it, and change its name or service level reference.`
 
 	dciBuyLongDesc = `Buy a DCI through the Megaport API.
 
@@ -48,6 +48,14 @@ This command shows only the status information of a DCI. The API calculates the 
 
 This command changes the name, the service level reference, or both. A flag or a JSON field that you leave out keeps its current value. An empty service level reference clears it. The command shows the changes after the update.`
 
+	dciLockLongDesc = `Lock a DCI, so that nobody can change or cancel it until it is unlocked.
+
+This command locks the DCI (its two Ports and its VXC) as one item. You cannot lock or unlock a Port or VXC of a DCI on its own. If the DCI is already locked, the command makes no change.`
+
+	dciUnlockLongDesc = `Unlock a DCI, so that it can be changed or cancelled again.
+
+This command unlocks the DCI (its two Ports and its VXC) as one item. If the DCI is not locked, the command makes no change.`
+
 	dciUpdateJSONExample = `{
   "name": "Updated DCI",
   "serviceLevelReference": "PO-5678"
@@ -61,13 +69,15 @@ func dciExample(args string) string {
 
 // AddCommandsTo builds the dci commands and adds them to the root command.
 func AddCommandsTo(rootCmd *cobra.Command) {
-	dciCmd := cmdbuilder.NewCommand("dci", "Buy, list, view, and update Data Centre Interconnects (DCIs) in the Megaport API").
+	dciCmd := cmdbuilder.NewCommand("dci", "Buy, list, view, lock, unlock, and update Data Centre Interconnects (DCIs) in the Megaport API").
 		WithLongDesc(dciRootLongDesc).
 		WithExample(dciExample("list")).
 		WithExample(dciExample("get [dciUID]")).
 		WithExample(dciExample("status [dciUID]")).
 		WithExample(dciExample("buy --interactive")).
 		WithExample(dciExample(`update [dciUID] --name "Updated DCI"`)).
+		WithExample(dciExample(`lock [dciUID]`)).
+		WithExample(dciExample(`unlock [dciUID]`)).
 		WithRootCmd(rootCmd).
 		Build()
 
@@ -77,6 +87,8 @@ func AddCommandsTo(rootCmd *cobra.Command) {
 		buildGetCmd(rootCmd),
 		buildStatusCmd(rootCmd),
 		buildUpdateCmd(rootCmd),
+		buildLockCmd(rootCmd),
+		buildUnlockCmd(rootCmd),
 	)
 
 	rootCmd.AddCommand(dciCmd)
@@ -203,5 +215,26 @@ func buildUpdateCmd(rootCmd *cobra.Command) *cobra.Command {
 		WithImportantNote("The API refuses a change of the service level reference while the DCI is inactive or one of its Ports or its VXC is locked").
 		WithRootCmd(rootCmd).
 		WithConditionalRequirements("at_least_one:" + nameFlagName + "," + serviceLevelReferenceFlagName).
+		Build()
+}
+
+func buildLockCmd(rootCmd *cobra.Command) *cobra.Command {
+	return cmdbuilder.NewCommand("lock", "Lock a DCI").
+		WithArgs(cobra.ExactArgs(1)).
+		WithColorAwareRunFunc(LockDCI).
+		WithLongDesc(dciLockLongDesc).
+		WithExample(dciExample("lock " + exampleDCIUID)).
+		WithImportantNote("You cannot lock a cancelled DCI").
+		WithRootCmd(rootCmd).
+		Build()
+}
+
+func buildUnlockCmd(rootCmd *cobra.Command) *cobra.Command {
+	return cmdbuilder.NewCommand("unlock", "Unlock a DCI").
+		WithArgs(cobra.ExactArgs(1)).
+		WithColorAwareRunFunc(UnlockDCI).
+		WithLongDesc(dciUnlockLongDesc).
+		WithExample(dciExample("unlock " + exampleDCIUID)).
+		WithRootCmd(rootCmd).
 		Build()
 }

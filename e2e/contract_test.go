@@ -55,7 +55,7 @@ func TestE2E_Contract(t *testing.T) {
 			name:           "dci help lists the commands",
 			args:           []string{"dci", "--help"},
 			wantExit:       exitcodes.Success,
-			stdoutContains: []string{"Usage:", "buy", "list", "get", "status"},
+			stdoutContains: []string{"Usage:", "buy", "list", "get", "status", "lock", "unlock"},
 		},
 		{
 			name:           "dci get without a UID is a usage error",
@@ -67,6 +67,20 @@ func TestE2E_Contract(t *testing.T) {
 		{
 			name:           "dci status without a UID is a usage error",
 			args:           []string{"dci", "status"},
+			wantExit:       exitcodes.Usage,
+			stderrContains: []string{"arg(s)"},
+			stderrAbsent:   []string{"Logging in"},
+		},
+		{
+			name:           "dci lock without a UID is a usage error",
+			args:           []string{"dci", "lock"},
+			wantExit:       exitcodes.Usage,
+			stderrContains: []string{"arg(s)"},
+			stderrAbsent:   []string{"Logging in"},
+		},
+		{
+			name:           "dci unlock without a UID is a usage error",
+			args:           []string{"dci", "unlock"},
 			wantExit:       exitcodes.Usage,
 			stderrContains: []string{"arg(s)"},
 			stderrAbsent:   []string{"Logging in"},
