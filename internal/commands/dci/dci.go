@@ -50,8 +50,8 @@ func AddCommandsTo(rootCmd *cobra.Command) {
 		WithExample("megaport-cli dci status [dciUID]").
 		WithExample("megaport-cli dci buy --interactive").
 		WithExample(dciExample(`update [dciUID] --name "Updated DCI"`)).
-		WithExample(dciExample(`lock [dciUID]`)).
-		WithExample(dciExample(`unlock [dciUID]`)).
+		WithExample(dciExample("lock [dciUID]")).
+		WithExample(dciExample("unlock [dciUID]")).
 		WithExample(dciExample("cancel [dciUID]")).
 		WithRootCmd(rootCmd).
 		Build()

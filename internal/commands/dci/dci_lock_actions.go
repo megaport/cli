@@ -29,14 +29,9 @@ func setDCILock(cmd *cobra.Command, dciUID string, lock bool, noColor bool) erro
 		return err
 	}
 
-	getSpinner := output.PrintResourceGetting("DCI", dciUID, noColor)
-
-	original, err := getDCI(ctx, client, dciUID)
-
-	getSpinner.Stop()
-
+	original, err := readDCIForChange(ctx, client, dciUID, noColor)
 	if err != nil {
-		return dciError("get DCI", dciUID, err, noColor)
+		return err
 	}
 
 	if original.Locked == lock {
