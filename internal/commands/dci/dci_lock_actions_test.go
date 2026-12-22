@@ -1,11 +1,16 @@
 package dci
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"net/url"
+	"syscall"
 	"testing"
 
+	"github.com/megaport/megaport-cli/internal/base/exitcodes"
 	"github.com/megaport/megaport-cli/internal/base/output"
+	"github.com/megaport/megaport-cli/internal/utils"
 	megaport "github.com/megaport/megaportgo"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -166,6 +171,99 @@ func TestSetDCILock(t *testing.T) {
 				} else {
 					assert.Equal(t, testDCIUID, mock.CapturedUnlockUID)
 				}
+			})
+		}
+	}
+}
+
+// TestSetDCILock_ExitCode runs `dci lock` and `dci unlock` through the root
+// command, so the exit code comes from the same classification as in the CLI.
+// A failed lock or unlock must exit with the API code.
+func TestSetDCILock_ExitCode(t *testing.T) {
+	tests := []struct {
+		name    string
+		lockErr error
+	}{
+		{name: "the API refuses the change", lockErr: statusError(http.StatusBadRequest)},
+		{name: "the call times out", lockErr: context.DeadlineExceeded},
+	}
+
+	for _, action := range lockActions {
+		for _, tt := range tests {
+			t.Run(action.name+"/"+tt.name, func(t *testing.T) {
+				original := testDCI()
+				original.Locked = !action.lock
+
+				mock := &MockSolutionService{GetSolutionResult: original}
+				setLockErr(mock, action.lock, tt.lockErr)
+				setupMock(t, mock)
+
+				root := &cobra.Command{Use: "megaport-cli", SilenceUsage: true, SilenceErrors: true}
+				root.PersistentFlags().StringP("output", "o", "table", "")
+				AddCommandsTo(root)
+				root.SetArgs([]string{"dci", action.name, testDCIUID})
+
+				var err error
+				output.CaptureOutput(func() { err = root.Execute() })
+
+				var cliErr *exitcodes.CLIError
+				require.ErrorAs(t, err, &cliErr)
+				assert.Equal(t, exitcodes.API, cliErr.Code)
+				assert.Equal(t, 1, mock.MutationCallCount)
+			})
+		}
+	}
+}
+
+func TestSetDCILock_UnknownResult(t *testing.T) {
+	// With retries off, a server error is sent once and the test has no backoff.
+	originalNoRetry := utils.NoRetry
+	utils.NoRetry = true
+	defer func() { utils.NoRetry = originalNoRetry }()
+
+	tests := []struct {
+		name        string
+		lockErr     error
+		wantUnknown bool
+	}{
+		{name: "timeout", lockErr: context.DeadlineExceeded, wantUnknown: true},
+		{name: "gateway timeout", lockErr: statusError(http.StatusGatewayTimeout), wantUnknown: true},
+		{name: "server error", lockErr: statusError(http.StatusInternalServerError), wantUnknown: true},
+		{name: "connection reset", lockErr: &url.Error{Op: "Post", Err: syscall.ECONNRESET}, wantUnknown: true},
+		{name: "API refusal", lockErr: statusError(http.StatusBadRequest)},
+		{name: "connection refused", lockErr: &url.Error{Op: "Post", Err: syscall.ECONNREFUSED}},
+	}
+
+	for _, action := range lockActions {
+		state := "unlocked"
+		if action.lock {
+			state = "locked"
+		}
+		unknown := "the result is not known, and the DCI is possibly " + state
+
+		for _, tt := range tests {
+			t.Run(action.name+"/"+tt.name, func(t *testing.T) {
+				original := testDCI()
+				original.Locked = !action.lock
+
+				mock := &MockSolutionService{GetSolutionResult: original}
+				setLockErr(mock, action.lock, tt.lockErr)
+				setupMock(t, mock)
+
+				var err error
+				out := output.CaptureOutput(func() {
+					err = action.run(newDCICommand(t, action.name), []string{testDCIUID}, true)
+				})
+
+				require.Error(t, err)
+				require.ErrorIs(t, err, tt.lockErr)
+				assert.Equal(t, 1, mock.MutationCallCount)
+				if !tt.wantUnknown {
+					assert.NotContains(t, err.Error(), unknown)
+					return
+				}
+				assert.Contains(t, err.Error(), unknown)
+				assert.Contains(t, out, "Run 'megaport-cli dci "+action.name+" "+testDCIUID+"' again")
 			})
 		}
 	}

@@ -2,6 +2,7 @@ package dci
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/megaport/megaport-cli/internal/base/output"
 	"github.com/megaport/megaport-cli/internal/commands/config"
@@ -51,6 +52,12 @@ func setDCILock(cmd *cobra.Command, dciUID string, lock bool, noColor bool) erro
 	lockSpinner.Stop()
 
 	if err != nil {
+		if dciRequestMayHaveWorked(err) {
+			// A timeout, a server error, or a broken connection does not show if the
+			// API changed the lock. A second run is safe: the command stops when the
+			// DCI already has the requested state.
+			err = fmt.Errorf("the result is not known, and the DCI is possibly %s. Run 'megaport-cli dci %s %s' again. If the DCI is %s, the command tells you: %w", state, verb, dciUID, state, err)
+		}
 		return dciError(verb+" DCI", dciUID, err, noColor)
 	}
 
