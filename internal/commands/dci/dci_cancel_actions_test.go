@@ -122,8 +122,8 @@ func TestCancelDCI(t *testing.T) {
 			setupMock: func(m *MockSolutionService) {
 				m.CancellationChargesErr = statusError(http.StatusConflict)
 			},
-			expectedOut:      []string{"An earlier cancellation of this DCI started but did not finish", "does not charge a second early termination fee", "DCI cancelled"},
-			expectedQuestion: "An earlier cancellation of DCI " + testDCIUID + " started but did not finish. Do you want to finish the cancellation?",
+			expectedOut:      []string{"An earlier cancellation of this DCI started but did not finish", "DCI cancelled"},
+			expectedQuestion: "An earlier cancellation of DCI " + testDCIUID + " started but did not finish. To finish it does not charge a second early termination fee. Do you want to finish the cancellation?",
 			expectCancel:     true,
 			expectFeeRead:    true,
 		},
@@ -203,7 +203,7 @@ func TestCancelDCI(t *testing.T) {
 			setupMock: func(m *MockSolutionService) {
 				m.CancelSolutionErr = statusError(http.StatusConflict)
 			},
-			expectedError: "run the command again to finish it",
+			expectedError: "Some of its services are possibly cancelled. Run the command again to finish the cancellation",
 			expectCancel:  true,
 		},
 	}
@@ -389,6 +389,7 @@ func TestCancelDCI_UnknownResult(t *testing.T) {
 		name        string
 		cancelErr   error
 		wantUnknown bool
+		wantText    string
 	}{
 		{name: "timeout", cancelErr: context.DeadlineExceeded, wantUnknown: true},
 		{name: "gateway timeout", cancelErr: statusError(http.StatusGatewayTimeout), wantUnknown: true},
@@ -396,7 +397,7 @@ func TestCancelDCI_UnknownResult(t *testing.T) {
 		{name: "connection reset", cancelErr: &url.Error{Op: "Post", Err: syscall.ECONNRESET}, wantUnknown: true},
 		{name: "API refusal", cancelErr: statusError(http.StatusBadRequest)},
 		{name: "connection refused", cancelErr: &url.Error{Op: "Post", Err: syscall.ECONNREFUSED}},
-		{name: "unfinished cancel", cancelErr: statusError(http.StatusConflict)},
+		{name: "unfinished cancel", cancelErr: statusError(http.StatusConflict), wantText: "Some of its services are possibly cancelled. Run the command again to finish the cancellation"},
 	}
 
 	for _, tt := range tests {
@@ -415,13 +416,16 @@ func TestCancelDCI_UnknownResult(t *testing.T) {
 			require.Error(t, err)
 			require.ErrorIs(t, err, tt.cancelErr)
 			assert.Equal(t, 1, mock.MutationCallCount, "a failed cancel is sent once")
+			if tt.wantText != "" {
+				assert.Contains(t, err.Error(), tt.wantText)
+			}
 			if !tt.wantUnknown {
 				assert.NotContains(t, err.Error(), unknown)
 				return
 			}
 			assert.Contains(t, err.Error(), unknown)
-			assert.Contains(t, out, "megaport-cli dci status "+testDCIUID)
-			assert.Contains(t, out, "If the DCI is still active, run the cancel again")
+			assert.Contains(t, out, "Run 'megaport-cli dci cancel "+testDCIUID+"' again")
+			assert.NotContains(t, out, "dci status")
 		})
 	}
 }

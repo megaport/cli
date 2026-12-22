@@ -85,13 +85,16 @@ func CancelDCI(cmd *cobra.Command, args []string, noColor bool) error {
 	if err != nil {
 		switch {
 		case dciErrorHasStatus(err, http.StatusConflict):
-			// The API answers 409 when it cannot complete the cancel. The DCI stays active.
-			err = fmt.Errorf("the cancellation did not finish and the DCI is still active, run the command again to finish it: %w", err)
+			// The API answers 409 when it cannot complete the cancel. The DCI stays
+			// active, but an API bug can leave some of its services cancelled.
+			err = fmt.Errorf("the cancellation did not finish and the DCI is still active. Some of its services are possibly cancelled. Run the command again to finish the cancellation: %w", err)
 		case dciRequestMayHaveWorked(err):
 			// A timeout, a server error, or a broken connection does not show if
-			// the API cancelled the DCI. A second run is safe: the command
-			// refuses a cancelled DCI, and the API does not charge a second fee.
-			err = fmt.Errorf("the result is not known, and the DCI is possibly cancelled. Run 'megaport-cli dci status %s' to check it. If the DCI is still active, run the cancel again: %w", dciUID, err)
+			// the API cancelled the DCI. Do not send the user to `dci status`:
+			// it shows DECOMMISSIONED when one service is gone and the DCI is
+			// still active. A second run is safe: the command refuses a cancelled
+			// DCI, and the API does not charge a second fee.
+			err = fmt.Errorf("the result is not known, and the DCI is possibly cancelled. Run 'megaport-cli dci cancel %s' again. If the DCI is cancelled, the command tells you: %w", dciUID, err)
 		}
 		return dciError("cancel DCI", dciUID, err, noColor)
 	}
@@ -136,8 +139,8 @@ func confirmDCICancellation(ctx context.Context, client *megaport.Client, dci *m
 		// DCI or charged its fee, but did not finish. A DCI with no fee can get it
 		// too, so do not say that a fee was charged. The API does not charge a
 		// second fee when the cancellation runs again.
-		output.PrintWarning("An earlier cancellation of this DCI started but did not finish. To finish it does not charge a second early termination fee", noColor)
-		question = fmt.Sprintf("An earlier cancellation of DCI %s started but did not finish. Do you want to finish the cancellation? %s", dci.UID, scope)
+		output.PrintWarning("An earlier cancellation of this DCI started but did not finish", noColor)
+		question = fmt.Sprintf("An earlier cancellation of DCI %s started but did not finish. To finish it does not charge a second early termination fee. Do you want to finish the cancellation? %s", dci.UID, scope)
 	case err != nil:
 		output.PrintWarning("Could not get the early termination fee: %v", noColor, err)
 		question = unknownFeeQuestion
