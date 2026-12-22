@@ -49,14 +49,9 @@ func UpdateDCI(cmd *cobra.Command, args []string, noColor bool) error {
 		return err
 	}
 
-	getSpinner := output.PrintResourceGetting("DCI", dciUID, noColor)
-
-	original, err := getDCI(ctx, client, dciUID)
-
-	getSpinner.Stop()
-
+	original, err := readDCIForChange(ctx, client, dciUID, noColor)
 	if err != nil {
-		return dciError("get DCI", dciUID, err, noColor)
+		return err
 	}
 
 	req := &megaport.UpdateSolutionRequest{

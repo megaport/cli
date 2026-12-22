@@ -1,6 +1,6 @@
 # Megaport CLI Documentation
 
-> Generated on September 5, 2026 for version v1.0.0-beta.2
+> Generated on December 21, 2026 for version v0.19.2
 
 ## Available Commands
 
@@ -27,8 +27,9 @@
 | [megaport-cli config update-profile](megaport-cli_config_update-profile.md) | Update an existing profile |
 | [megaport-cli config use-profile](megaport-cli_config_use-profile.md) | Switch to a profile |
 | [megaport-cli config view](megaport-cli_config_view.md) | Display current configuration |
-| [megaport-cli dci](megaport-cli_dci.md) | Buy, list, view, and update Data Centre Interconnects (DCIs) in the Megaport API |
+| [megaport-cli dci](megaport-cli_dci.md) | Buy, list, view, update, and cancel Data Centre Interconnects (DCIs) in the Megaport API |
 | [megaport-cli dci buy](megaport-cli_dci_buy.md) | Buy a DCI through the Megaport API |
+| [megaport-cli dci cancel](megaport-cli_dci_cancel.md) | Cancel a DCI |
 | [megaport-cli dci get](megaport-cli_dci_get.md) | Get details for a single DCI |
 | [megaport-cli dci list](megaport-cli_dci_list.md) | List all DCIs |
 | [megaport-cli dci status](megaport-cli_dci_status.md) | Check the provisioning status of a DCI |

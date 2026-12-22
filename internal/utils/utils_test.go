@@ -511,6 +511,7 @@ func TestClassifyError(t *testing.T) {
 		{"api - error creating", "failed to create MCR", exitcodes.API},
 		{"api - error updating", "failed to update port name", exitcodes.API},
 		{"api - error deleting", "failed to delete service", exitcodes.API},
+		{"api - error cancelling", "failed to cancel DCI: 409 conflict", exitcodes.API},
 		{"api - error buying", "failed to buy port", exitcodes.API},
 		{"api - error modifying", "failed to modify VXC", exitcodes.API},
 		{"api - failed to retrieve", "failed to retrieve port info", exitcodes.API},

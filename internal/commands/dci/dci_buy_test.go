@@ -910,9 +910,9 @@ func TestBuyDCI_NoConfirmationPrintsSelection(t *testing.T) {
 	}
 }
 
-// An order call that fails in a way that proves the API did not accept the
-// order is a failed order. Each other failure can hide an accepted order.
-func TestDCIOrderMayBePlaced(t *testing.T) {
+// A call that fails in a way that proves the API did not act is a failed call.
+// Each other failure can hide an order or a cancellation that worked.
+func TestDCIRequestMayHaveWorked(t *testing.T) {
 	tests := []struct {
 		name string
 		err  error
@@ -923,6 +923,8 @@ func TestDCIOrderMayBePlaced(t *testing.T) {
 		{"server error", statusError(http.StatusInternalServerError), true},
 		{"gateway timeout", statusError(http.StatusGatewayTimeout), true},
 		{"nil request", megaport.ErrBuyDCIRequestNil, false},
+		{"nil cancel request", megaport.ErrCancelSolutionRequestNil, false},
+		{"no Solution UID", megaport.ErrSolutionUIDRequired, false},
 		{"connection refused", &url.Error{Op: "Post", Err: syscall.ECONNREFUSED}, false},
 		{"failed name lookup", &url.Error{Op: "Post", Err: &net.DNSError{Err: "no such host"}}, false},
 		{"connection reset", &url.Error{Op: "Post", Err: syscall.ECONNRESET}, true},
@@ -932,7 +934,7 @@ func TestDCIOrderMayBePlaced(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, dciOrderMayBePlaced(tt.err))
+			assert.Equal(t, tt.want, dciRequestMayHaveWorked(tt.err))
 		})
 	}
 }
@@ -974,12 +976,7 @@ func TestBuyDCI_PromptTimeDoesNotCountAgainstTimeout(t *testing.T) {
 	}))
 
 	cmd := newDCICommand(t, "buy")
-	// The root command registers --timeout as a persistent flag, so the test
-	// gives the command a parent that does the same.
-	root := &cobra.Command{Use: "megaport-cli"}
-	root.PersistentFlags().Duration("timeout", 0, "")
-	root.AddCommand(cmd)
-	cmd.InheritedFlags()
+	addTimeoutFlag(cmd)
 	testutil.SetFlags(t, cmd, map[string]string{"interactive": "true", "no-wait": "true", "timeout": timeout.String()})
 
 	var err error
@@ -992,17 +989,37 @@ func TestBuyDCI_PromptTimeDoesNotCountAgainstTimeout(t *testing.T) {
 	assert.Greater(t, mock.remaining, timeout/2, "the order call gets a new timeout after the confirmation")
 }
 
-// deadlineSolutionService records the state of the context of the order call.
+// addTimeoutFlag gives the command the --timeout flag. The root command
+// registers --timeout as a persistent flag, so addTimeoutFlag gives the command
+// a parent that does the same.
+func addTimeoutFlag(cmd *cobra.Command) {
+	root := &cobra.Command{Use: "megaport-cli"}
+	root.PersistentFlags().Duration("timeout", 0, "")
+	root.AddCommand(cmd)
+	cmd.InheritedFlags()
+}
+
+// deadlineSolutionService records the state of the context of the order call
+// and of the cancel call.
 type deadlineSolutionService struct {
 	MockSolutionService
 	ctxErr    error
 	remaining time.Duration
 }
 
-func (d *deadlineSolutionService) BuyDCI(ctx context.Context, req *megaport.BuyDCIRequest) (*megaport.BuyDCIResponse, error) {
+func (d *deadlineSolutionService) record(ctx context.Context) {
 	d.ctxErr = ctx.Err()
 	if deadline, ok := ctx.Deadline(); ok {
 		d.remaining = time.Until(deadline)
 	}
+}
+
+func (d *deadlineSolutionService) BuyDCI(ctx context.Context, req *megaport.BuyDCIRequest) (*megaport.BuyDCIResponse, error) {
+	d.record(ctx)
 	return d.MockSolutionService.BuyDCI(ctx, req)
+}
+
+func (d *deadlineSolutionService) CancelSolution(ctx context.Context, req *megaport.CancelSolutionRequest) error {
+	d.record(ctx)
+	return d.MockSolutionService.CancelSolution(ctx, req)
 }

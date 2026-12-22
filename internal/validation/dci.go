@@ -12,6 +12,44 @@ import (
 // MaxDCIServiceLevelReferenceLength is the longest service level reference, in characters, the API accepts on a DCI.
 const MaxDCIServiceLevelReferenceLength = 255
 
+// MaxDCICancellationCommentLength is the longest cancellation comment, in characters, the API accepts on a DCI.
+const MaxDCICancellationCommentLength = 400
+
+// ValidDCICancellationReasons lists the cancellation reasons that the Megaport
+// Portal offers. The API also accepts BILLING_ISSUES, which the Portal does not
+// offer.
+var ValidDCICancellationReasons = []string{
+	megaport.SolutionCancellationReasonMovedToCloudNative,
+	megaport.SolutionCancellationReasonOther,
+	megaport.SolutionCancellationReasonPricing,
+	megaport.SolutionCancellationReasonProductPerformance,
+	megaport.SolutionCancellationReasonProjectEnded,
+	megaport.SolutionCancellationReasonProofOfConcept,
+	megaport.SolutionCancellationReasonServiceMoved,
+	megaport.SolutionCancellationReasonServiceOrderedInError,
+	megaport.SolutionCancellationReasonSwitchingProvider,
+}
+
+// ValidateDCICancellation validates the reason and the comment of a DCI cancellation.
+// Both are optional. Every reason requires a comment.
+func ValidateDCICancellation(reason, comment string) error {
+	if utf8.RuneCountInString(comment) > MaxDCICancellationCommentLength {
+		return NewValidationError("cancellation comment", comment,
+			fmt.Sprintf("cannot exceed %d characters", MaxDCICancellationCommentLength))
+	}
+	if reason == "" {
+		return nil
+	}
+	if !slices.Contains(ValidDCICancellationReasons, reason) {
+		return NewValidationError("cancellation reason", reason,
+			fmt.Sprintf("must be one of: %s", strings.Join(ValidDCICancellationReasons, ", ")))
+	}
+	if strings.TrimSpace(comment) == "" {
+		return fmt.Errorf("a cancellation comment is required with the reason %s", reason)
+	}
+	return nil
+}
+
 // ValidateDCIContractTerm validates the contract term of a DCI.
 func ValidateDCIContractTerm(term int) error {
 	if !slices.Contains(ValidDCIContractTerms, term) {

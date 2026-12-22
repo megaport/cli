@@ -85,6 +85,7 @@ func TestDCIModuleRegistered(t *testing.T) {
 		{"dci list", []string{"megaport-cli", "dci", "list", "--help"}, "Usage:\n  megaport-cli dci list"},
 		{"dci get", []string{"megaport-cli", "dci", "get", "--help"}, "Usage:\n  megaport-cli dci get"},
 		{"dci status", []string{"megaport-cli", "dci", "status", "--help"}, "Usage:\n  megaport-cli dci status"},
+		{"dci cancel", []string{"megaport-cli", "dci", "cancel", "--help"}, "Usage:\n  megaport-cli dci cancel"},
 	}
 
 	for _, tc := range cases {

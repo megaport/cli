@@ -372,6 +372,12 @@ func TestDCICommands_LoginError(t *testing.T) {
 		"list":   func() error { return ListDCIs(newDCICommand(t, "list"), nil, true, "table") },
 		"get":    func() error { return GetDCI(newDCICommand(t, "get"), args, true, "table") },
 		"status": func() error { return GetDCIStatus(newDCICommand(t, "status"), args, true, "table") },
+		"update": func() error {
+			cmd := newDCICommand(t, "update")
+			testutil.SetFlags(t, cmd, map[string]string{"name": "New Name"})
+			return UpdateDCI(cmd, args, true)
+		},
+		"cancel": func() error { return CancelDCI(newDCICommand(t, "cancel"), args, true) },
 	}
 
 	for name, run := range runs {
