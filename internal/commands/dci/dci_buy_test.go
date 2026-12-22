@@ -910,9 +910,9 @@ func TestBuyDCI_NoConfirmationPrintsSelection(t *testing.T) {
 	}
 }
 
-// An order call that fails in a way that proves the API did not accept the
-// order is a failed order. Each other failure can hide an accepted order.
-func TestDCIOrderMayBePlaced(t *testing.T) {
+// A call that fails in a way that proves the API did not act is a failed call.
+// Each other failure can hide an order or a cancellation that worked.
+func TestDCIRequestMayHaveWorked(t *testing.T) {
 	tests := []struct {
 		name string
 		err  error
@@ -923,6 +923,8 @@ func TestDCIOrderMayBePlaced(t *testing.T) {
 		{"server error", statusError(http.StatusInternalServerError), true},
 		{"gateway timeout", statusError(http.StatusGatewayTimeout), true},
 		{"nil request", megaport.ErrBuyDCIRequestNil, false},
+		{"nil cancel request", megaport.ErrCancelSolutionRequestNil, false},
+		{"no Solution UID", megaport.ErrSolutionUIDRequired, false},
 		{"connection refused", &url.Error{Op: "Post", Err: syscall.ECONNREFUSED}, false},
 		{"failed name lookup", &url.Error{Op: "Post", Err: &net.DNSError{Err: "no such host"}}, false},
 		{"connection reset", &url.Error{Op: "Post", Err: syscall.ECONNRESET}, true},
@@ -932,7 +934,7 @@ func TestDCIOrderMayBePlaced(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, dciOrderMayBePlaced(tt.err))
+			assert.Equal(t, tt.want, dciRequestMayHaveWorked(tt.err))
 		})
 	}
 }

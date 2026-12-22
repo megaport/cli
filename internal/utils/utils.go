@@ -408,6 +408,7 @@ func classifyError(err error) int {
 		"failed to create",
 		"failed to update",
 		"failed to delete",
+		"failed to cancel",
 		"failed to buy",
 		"failed to modify",
 		"failed to retrieve",

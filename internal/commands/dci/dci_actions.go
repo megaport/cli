@@ -122,7 +122,7 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 			// The SDK returns this error after the API accepts the order.
 			return dciOrderedWithoutUID(req.Name, noColor)
 		}
-		if dciOrderMayBePlaced(err) {
+		if dciRequestMayHaveWorked(err) {
 			return dciOrderResultUnknown(req.Name, err, noColor)
 		}
 		output.PrintError("Failed to buy DCI: %v", noColor, err)
@@ -161,20 +161,20 @@ func dciOrderedWithoutUID(name string, noColor bool) error {
 	return err
 }
 
-// dciOrderMayBePlaced says if the API can have accepted an order whose call
-// failed. An order that the user sends again is billed again, so only an error
-// that proves the API did not accept the order returns false: an API refusal
-// (a status below 500), or a request that did not leave the client. A server
-// error, a response that the SDK cannot read, a timeout, and a connection that
-// broke after the request was sent do not prove it.
-func dciOrderMayBePlaced(err error) bool {
+// dciRequestMayHaveWorked says if the API can have done what a failed call
+// asked, such as an order or a cancellation. Only an error that proves the API
+// did not act returns false: an API refusal (a status below 500), or a request
+// that did not leave the client. A server error, a response that the SDK cannot
+// read, a timeout, and a connection that broke after the request was sent do
+// not prove it.
+func dciRequestMayHaveWorked(err error) bool {
 	if apiErr, ok := errors.AsType[*megaport.ErrorResponse](err); ok {
 		return apiErr.Response != nil && apiErr.Response.StatusCode >= http.StatusInternalServerError
 	}
-	if errors.Is(err, megaport.ErrBuyDCIRequestNil) || errors.Is(err, syscall.ECONNREFUSED) {
+	if errors.Is(err, megaport.ErrBuyDCIRequestNil) || errors.Is(err, megaport.ErrCancelSolutionRequestNil) ||
+		errors.Is(err, megaport.ErrSolutionUIDRequired) || errors.Is(err, syscall.ECONNREFUSED) {
 		return false
 	}
-	// A failed name lookup stops the request before the client sends it.
 	var dnsErr *net.DNSError
 	return !errors.As(err, &dnsErr)
 }

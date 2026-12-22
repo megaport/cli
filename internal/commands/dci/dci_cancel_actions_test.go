@@ -1,9 +1,12 @@
 package dci
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"syscall"
 	"testing"
 	"time"
 
@@ -12,6 +15,7 @@ import (
 	"github.com/megaport/megaport-cli/internal/testutil"
 	"github.com/megaport/megaport-cli/internal/utils"
 	megaport "github.com/megaport/megaportgo"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -74,8 +78,7 @@ func TestCancelDCI(t *testing.T) {
 			setupMock: func(m *MockSolutionService) {
 				m.CancellationChargesResult = testCharges(35984.22, 320)
 			},
-			expectedError:    "cancelled by user",
-			expectedOut:      []string{"The DCI was not cancelled"},
+			expectedError:    "the DCI was not cancelled, because the confirmation was declined",
 			expectedQuestion: feeQuestion,
 			expectFeeRead:    true,
 			userCancelled:    true,
@@ -114,13 +117,13 @@ func TestCancelDCI(t *testing.T) {
 			expectFeeRead:    true,
 		},
 		{
-			name:    "an earlier cancellation charged the fee but did not finish",
+			name:    "an earlier cancellation started but did not finish",
 			confirm: true,
 			setupMock: func(m *MockSolutionService) {
 				m.CancellationChargesErr = statusError(http.StatusConflict)
 			},
-			expectedOut:      []string{"charged its early termination fee but did not finish", "DCI cancelled"},
-			expectedQuestion: "Do you want to finish the cancellation?",
+			expectedOut:      []string{"An earlier cancellation of this DCI started but did not finish", "DCI cancelled"},
+			expectedQuestion: "An earlier cancellation of DCI " + testDCIUID + " started but did not finish. To finish it does not charge a second early termination fee. Do you want to finish the cancellation?",
 			expectCancel:     true,
 			expectFeeRead:    true,
 		},
@@ -130,7 +133,7 @@ func TestCancelDCI(t *testing.T) {
 			setupMock: func(m *MockSolutionService) {
 				m.CancellationChargesResult = testCharges(0, 0)
 			},
-			expectedError:    "cancelled by user",
+			expectedError:    "the DCI was not cancelled, because the confirmation was declined",
 			expectedQuestion: plainQuestion,
 			expectFeeRead:    true,
 			userCancelled:    true,
@@ -200,7 +203,7 @@ func TestCancelDCI(t *testing.T) {
 			setupMock: func(m *MockSolutionService) {
 				m.CancelSolutionErr = statusError(http.StatusConflict)
 			},
-			expectedError: "run the command again to finish it",
+			expectedError: "Some of its services are possibly cancelled. Run the command again to finish the cancellation",
 			expectCancel:  true,
 		},
 	}
@@ -262,6 +265,7 @@ func TestCancelDCI(t *testing.T) {
 				return
 			}
 			require.NotNil(t, mock.CapturedCancelRequest)
+			assert.Equal(t, 1, mock.MutationCallCount, "one cancel call")
 			assert.Equal(t, testDCIUID, mock.CapturedCancelRequest.SolutionUID)
 			assert.Equal(t, tt.wantReason, mock.CapturedCancelRequest.CancellationReason)
 			assert.Equal(t, tt.wantComment, mock.CapturedCancelRequest.CancellationComment)
@@ -338,4 +342,196 @@ func TestDCICancellationFeeDetail(t *testing.T) {
 		dciCancellationFeeDetail(&megaport.SolutionCancellationCharges{RemainingDays: 30}, "10.00 USD"))
 	assert.Equal(t, "Early termination fee: 10.00 USD. The term has 30 days left and ends on 2027-05-01",
 		dciCancellationFeeDetail(&megaport.SolutionCancellationCharges{RemainingDays: 30, ContractEndsAt: &end}, "10.00 USD"))
+}
+
+// TestCancelDCI_ExitCode runs `dci cancel` through the root command, so the
+// exit code comes from the same classification as in the CLI. A failed
+// cancel must exit with the API code, as a failed `dci update` does.
+func TestCancelDCI_ExitCode(t *testing.T) {
+	tests := []struct {
+		name      string
+		cancelErr error
+	}{
+		{name: "the API cannot complete the cancel", cancelErr: statusError(http.StatusConflict)},
+		{name: "the cancel times out", cancelErr: context.DeadlineExceeded},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupMock(t, &MockSolutionService{GetSolutionResult: testDCI(), CancelSolutionErr: tt.cancelErr})
+
+			root := &cobra.Command{Use: "megaport-cli", SilenceUsage: true, SilenceErrors: true}
+			root.PersistentFlags().StringP("output", "o", "table", "")
+			AddCommandsTo(root)
+			root.SetArgs([]string{"dci", "cancel", testDCIUID, "--force"})
+
+			var err error
+			output.CaptureOutput(func() { err = root.Execute() })
+
+			var cliErr *exitcodes.CLIError
+			require.ErrorAs(t, err, &cliErr)
+			assert.Equal(t, exitcodes.API, cliErr.Code)
+		})
+	}
+}
+
+// TestCancelDCI_UnknownResult checks that a failed cancel call that can hide a
+// cancellation tells the user to check the DCI, and that an API refusal does not.
+func TestCancelDCI_UnknownResult(t *testing.T) {
+	// With retries on, a cancel call wrapped in a retry would be sent again.
+	originalMaxRetries, originalNoRetry := utils.MaxRetries, utils.NoRetry
+	utils.MaxRetries, utils.NoRetry = 3, false
+	defer func() { utils.MaxRetries, utils.NoRetry = originalMaxRetries, originalNoRetry }()
+
+	const unknown = "the result is not known, and the DCI is possibly cancelled"
+
+	tests := []struct {
+		name        string
+		cancelErr   error
+		wantUnknown bool
+		wantText    string
+	}{
+		{name: "timeout", cancelErr: context.DeadlineExceeded, wantUnknown: true},
+		{name: "gateway timeout", cancelErr: statusError(http.StatusGatewayTimeout), wantUnknown: true},
+		{name: "server error", cancelErr: statusError(http.StatusInternalServerError), wantUnknown: true},
+		{name: "connection reset", cancelErr: &url.Error{Op: "Post", Err: syscall.ECONNRESET}, wantUnknown: true},
+		{name: "API refusal", cancelErr: statusError(http.StatusBadRequest)},
+		{name: "connection refused", cancelErr: &url.Error{Op: "Post", Err: syscall.ECONNREFUSED}},
+		{name: "unfinished cancel", cancelErr: statusError(http.StatusConflict), wantText: "Some of its services are possibly cancelled. Run the command again to finish the cancellation"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mock := &MockSolutionService{GetSolutionResult: testDCI(), CancelSolutionErr: tt.cancelErr}
+			setupMock(t, mock)
+
+			cmd := newDCICommand(t, "cancel")
+			testutil.SetFlags(t, cmd, map[string]string{"force": "true"})
+
+			var err error
+			out := output.CaptureOutput(func() {
+				err = CancelDCI(cmd, []string{testDCIUID}, true)
+			})
+
+			require.Error(t, err)
+			require.ErrorIs(t, err, tt.cancelErr)
+			assert.Equal(t, 1, mock.MutationCallCount, "a failed cancel is sent once")
+			if tt.wantText != "" {
+				assert.Contains(t, err.Error(), tt.wantText)
+			}
+			if !tt.wantUnknown {
+				assert.NotContains(t, err.Error(), unknown)
+				return
+			}
+			assert.Contains(t, err.Error(), unknown)
+			assert.Contains(t, out, "Run 'megaport-cli dci cancel "+testDCIUID+"' again")
+			assert.NotContains(t, out, "dci status")
+		})
+	}
+}
+
+// TestCancelDCI_ThroughRootCommand runs `dci cancel` as the CLI does, so the
+// test also covers the argument check, the flag parsing, and the exit code.
+func TestCancelDCI_ThroughRootCommand(t *testing.T) {
+	originalConfirm := utils.GetConfirmPrompt()
+	defer utils.SetConfirmPrompt(originalConfirm)
+
+	tests := []struct {
+		name        string
+		args        []string
+		confirm     bool
+		wantErr     string
+		wantCode    int
+		wantRead    bool
+		wantCancel  bool
+		wantReason  string
+		wantComment string
+	}{
+		{
+			// cobra returns this error before the run function. The root command
+			// in cmd/megaport gives it the usage code, so no code is checked here.
+			name:    "no DCI UID",
+			args:    []string{"dci", "cancel"},
+			wantErr: "accepts 1 arg(s), received 0",
+		},
+		{
+			name:     "invalid reason",
+			args:     []string{"dci", "cancel", testDCIUID, "--cancellation-reason", "BORED"},
+			wantErr:  "cancellation reason",
+			wantCode: exitcodes.Usage,
+		},
+		{
+			name:     "reason without a comment",
+			args:     []string{"dci", "cancel", testDCIUID, "--cancellation-reason", "PRICING"},
+			wantErr:  "a cancellation comment is required with the reason PRICING",
+			wantCode: exitcodes.Usage,
+		},
+		{
+			name:     "the user declines",
+			args:     []string{"dci", "cancel", testDCIUID},
+			wantErr:  "the DCI was not cancelled",
+			wantCode: exitcodes.Cancelled,
+			wantRead: true,
+		},
+		{
+			name:        "the user confirms with a reason and a comment",
+			args:        []string{"dci", "cancel", testDCIUID, "--cancellation-reason", "PROJECT_ENDED", "--cancellation-comment", "Migration complete"},
+			confirm:     true,
+			wantRead:    true,
+			wantCancel:  true,
+			wantReason:  "PROJECT_ENDED",
+			wantComment: "Migration complete",
+		},
+		{
+			name:       "short force flag",
+			args:       []string{"dci", "cancel", testDCIUID, "-f"},
+			wantRead:   true,
+			wantCancel: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mock := &MockSolutionService{GetSolutionResult: testDCI(), CancellationChargesResult: testCharges(0, 0)}
+			setupMock(t, mock)
+			var questions int
+			utils.SetConfirmPrompt(func(string, bool) bool {
+				questions++
+				return tt.confirm
+			})
+
+			root := &cobra.Command{Use: "megaport-cli", SilenceUsage: true, SilenceErrors: true}
+			root.PersistentFlags().StringP("output", "o", "table", "")
+			AddCommandsTo(root)
+			root.SetArgs(tt.args)
+
+			var err error
+			output.CaptureOutput(func() { err = root.Execute() })
+
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErr)
+				if tt.wantCode != 0 {
+					var cliErr *exitcodes.CLIError
+					require.ErrorAs(t, err, &cliErr)
+					assert.Equal(t, tt.wantCode, cliErr.Code)
+				}
+			}
+
+			if !tt.wantRead {
+				assert.Equal(t, 0, mock.GetSolutionCallCount, "no API call before the input is valid")
+			}
+			if !tt.wantCancel {
+				assert.Equal(t, 0, mock.MutationCallCount, "no cancel call")
+				return
+			}
+			assert.Equal(t, 1, mock.MutationCallCount, "one cancel call")
+			require.NotNil(t, mock.CapturedCancelRequest)
+			assert.Equal(t, testDCIUID, mock.CapturedCancelRequest.SolutionUID)
+			assert.Equal(t, tt.wantReason, mock.CapturedCancelRequest.CancellationReason)
+			assert.Equal(t, tt.wantComment, mock.CapturedCancelRequest.CancellationComment)
+		})
+	}
 }
