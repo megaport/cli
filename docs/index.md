@@ -1,6 +1,6 @@
 # Megaport CLI Documentation
 
-> Generated on September 5, 2026 for version v1.0.0-beta.2
+> Generated on December 21, 2026 for version v0.19.2
 
 ## Available Commands
 
