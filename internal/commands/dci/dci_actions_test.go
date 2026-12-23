@@ -378,6 +378,8 @@ func TestDCICommands_LoginError(t *testing.T) {
 			return UpdateDCI(cmd, args, true)
 		},
 		"cancel": func() error { return CancelDCI(newDCICommand(t, "cancel"), args, true) },
+		"lock":   func() error { return LockDCI(newDCICommand(t, "lock"), args, true) },
+		"unlock": func() error { return UnlockDCI(newDCICommand(t, "unlock"), args, true) },
 	}
 
 	for name, run := range runs {

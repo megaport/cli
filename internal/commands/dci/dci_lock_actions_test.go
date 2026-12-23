@@ -178,14 +178,17 @@ func TestSetDCILock(t *testing.T) {
 
 // TestSetDCILock_ExitCode runs `dci lock` and `dci unlock` through the root
 // command, so the exit code comes from the same classification as in the CLI.
-// A failed lock or unlock must exit with the API code.
+// A failed lock or unlock must exit with the API code, and a missing permission
+// with the authentication code.
 func TestSetDCILock_ExitCode(t *testing.T) {
 	tests := []struct {
-		name    string
-		lockErr error
+		name     string
+		lockErr  error
+		wantCode int
 	}{
-		{name: "the API refuses the change", lockErr: statusError(http.StatusBadRequest)},
-		{name: "the call times out", lockErr: context.DeadlineExceeded},
+		{name: "the API refuses the change", lockErr: statusError(http.StatusBadRequest), wantCode: exitcodes.API},
+		{name: "the call times out", lockErr: context.DeadlineExceeded, wantCode: exitcodes.API},
+		{name: "the user has no permission", lockErr: statusError(http.StatusForbidden), wantCode: exitcodes.Authentication},
 	}
 
 	for _, action := range lockActions {
@@ -208,10 +211,38 @@ func TestSetDCILock_ExitCode(t *testing.T) {
 
 				var cliErr *exitcodes.CLIError
 				require.ErrorAs(t, err, &cliErr)
-				assert.Equal(t, exitcodes.API, cliErr.Code)
+				assert.Equal(t, tt.wantCode, cliErr.Code)
 				assert.Equal(t, 1, mock.MutationCallCount)
 			})
 		}
+	}
+}
+
+// TestSetDCILock_Retry checks that the lock call uses the default retry, which
+// sends the call again after a server error. The order-once retry does not.
+func TestSetDCILock_Retry(t *testing.T) {
+	originalMaxRetries, originalNoRetry := utils.MaxRetries, utils.NoRetry
+	utils.MaxRetries, utils.NoRetry = 1, false
+	defer func() { utils.MaxRetries, utils.NoRetry = originalMaxRetries, originalNoRetry }()
+
+	for _, action := range lockActions {
+		t.Run(action.name, func(t *testing.T) {
+			original := testDCI()
+			original.Locked = !action.lock
+
+			lockErr := statusError(http.StatusServiceUnavailable)
+			mock := &MockSolutionService{GetSolutionResult: original}
+			setLockErr(mock, action.lock, lockErr)
+			setupMock(t, mock)
+
+			var err error
+			output.CaptureOutput(func() {
+				err = action.run(newDCICommand(t, action.name), []string{testDCIUID}, true)
+			})
+
+			require.ErrorIs(t, err, lockErr)
+			assert.Equal(t, 2, mock.MutationCallCount, "the call is sent once and retried once")
+		})
 	}
 }
 
