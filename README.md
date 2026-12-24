@@ -237,7 +237,7 @@ Key architectural components:
 - `mve`: Manage Megaport Virtual Edge instances
 - `vxc`: Manage Virtual Cross Connects
 - `ix`: Manage Internet Exchange connections
-- `dci`: Buy, list, view, update, and cancel Data Centre Interconnects (two Ports and one VXC, ordered as one item)
+- `dci`: Buy, list, view, lock, unlock, update, and cancel Data Centre Interconnects (two Ports and one VXC, ordered as one item)
 - `nat-gateway`: Manage NAT Gateways
 - `partners`: List and search partner ports
 - `product`: List products and look up product types by UID
@@ -579,7 +579,7 @@ megaport-cli status -o json
 
 #### Data Centre Interconnect (DCI)
 
-A DCI is two Ports joined by one VXC. Megaport orders, prices, bills, and cancels a DCI as one item.
+A DCI is two Ports joined by one VXC. Megaport orders, prices, bills, locks, and cancels a DCI as one item.
 
 ```sh
 # Buy a DCI (the command prints the UID of the new DCI)
@@ -616,6 +616,12 @@ megaport-cli dci update DCI_UID --service-level-reference "PO-5678"
 
 # Clear the service level reference of a DCI
 megaport-cli dci update DCI_UID --service-level-reference ""
+
+# Lock a DCI, so that nobody can change or cancel it
+megaport-cli dci lock DCI_UID
+
+# Unlock a DCI
+megaport-cli dci unlock DCI_UID
 
 # Cancel a DCI. The command shows the early termination fee and asks for confirmation
 megaport-cli dci cancel DCI_UID

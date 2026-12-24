@@ -152,6 +152,7 @@ func displayDCIChanges(original, updated *megaport.Solution, noColor bool) {
 	changes := []output.FieldChange{
 		{Label: "Name", OldValue: original.Name, NewValue: updated.Name},
 		{Label: "Service Level Reference", OldValue: output.FormatOptionalString(original.ServiceLevelReference), NewValue: output.FormatOptionalString(updated.ServiceLevelReference)},
+		{Label: "Locked", OldValue: output.FormatBool(original.Locked), NewValue: output.FormatBool(updated.Locked)},
 	}
 
 	output.DisplayChanges(changes, noColor)

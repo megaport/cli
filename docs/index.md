@@ -27,12 +27,14 @@
 | [megaport-cli config update-profile](megaport-cli_config_update-profile.md) | Update an existing profile |
 | [megaport-cli config use-profile](megaport-cli_config_use-profile.md) | Switch to a profile |
 | [megaport-cli config view](megaport-cli_config_view.md) | Display current configuration |
-| [megaport-cli dci](megaport-cli_dci.md) | Buy, list, view, update, and cancel Data Centre Interconnects (DCIs) in the Megaport API |
+| [megaport-cli dci](megaport-cli_dci.md) | Buy, list, view, lock, unlock, update, and cancel Data Centre Interconnects (DCIs) in the Megaport API |
 | [megaport-cli dci buy](megaport-cli_dci_buy.md) | Buy a DCI through the Megaport API |
 | [megaport-cli dci cancel](megaport-cli_dci_cancel.md) | Cancel a DCI |
 | [megaport-cli dci get](megaport-cli_dci_get.md) | Get details for a single DCI |
 | [megaport-cli dci list](megaport-cli_dci_list.md) | List all DCIs |
+| [megaport-cli dci lock](megaport-cli_dci_lock.md) | Lock a DCI |
 | [megaport-cli dci status](megaport-cli_dci_status.md) | Check the provisioning status of a DCI |
+| [megaport-cli dci unlock](megaport-cli_dci_unlock.md) | Unlock a DCI |
 | [megaport-cli dci update](megaport-cli_dci_update.md) | Update the name or the service level reference of a DCI |
 | [megaport-cli generate-docs](megaport-cli_generate-docs.md) | Generate documentation for the CLI |
 | [megaport-cli ix](megaport-cli_ix.md) | Manage Internet Exchanges (IXs) in the Megaport API |
