@@ -94,7 +94,7 @@ func CancelDCI(cmd *cobra.Command, args []string, noColor bool) error {
 			// it shows DECOMMISSIONED when one service is gone and the DCI is
 			// still active. A second run is safe: the command refuses a cancelled
 			// DCI, and the API does not charge a second fee.
-			err = fmt.Errorf("the result is not known, and the DCI is possibly cancelled. Run 'megaport-cli dci cancel %s' again. If the DCI is cancelled, the command tells you: %w", dciUID, err)
+			err = dciResultUnknown("cancel", dciUID, "cancelled", err)
 		}
 		return dciError("cancel DCI", dciUID, err, noColor)
 	}

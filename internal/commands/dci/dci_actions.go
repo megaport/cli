@@ -179,6 +179,13 @@ func dciRequestMayHaveWorked(err error) bool {
 	return !errors.As(err, &dnsErr)
 }
 
+// dciResultUnknown wraps err from a call that possibly worked. It tells the user
+// to run the command again, because a second run says if the DCI is already in
+// the state. state is the DCI state after the command, such as "locked".
+func dciResultUnknown(command, uid, state string, err error) error {
+	return fmt.Errorf("the result is not known, and the DCI is possibly %s. Run 'megaport-cli dci %s %s' again. If the DCI is %s, the command tells you: %w", state, command, uid, state, err)
+}
+
 // dciOrderResultUnknown reports an order call that failed in a way that does
 // not show if the API accepted the order. The message tells the user to check
 // before a second order, because an accepted order is billed.
