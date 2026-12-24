@@ -104,7 +104,7 @@ func BuyDCI(cmd *cobra.Command, _ []string, noColor bool) error {
 			ends[0].zoneLabel(), ends[1].zoneLabel())
 	}
 
-	var spinner *output.Spinner
+	var spinner output.Spinner
 	if noWait {
 		spinner = output.PrintResourceCreating("DCI", req.Name, noColor)
 	} else {

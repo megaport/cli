@@ -236,7 +236,7 @@ func BuyIX(cmd *cobra.Command, args []string, noColor bool) error {
 		}
 	}
 
-	var buySpinner *output.Spinner
+	var buySpinner output.Spinner
 	if noWait {
 		buySpinner = output.PrintResourceCreating("IX", req.Name, noColor)
 	} else {

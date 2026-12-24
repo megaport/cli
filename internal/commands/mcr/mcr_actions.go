@@ -121,7 +121,7 @@ func BuyMCR(cmd *cobra.Command, args []string, noColor bool) error {
 		}
 	}
 
-	var buySpinner *output.Spinner
+	var buySpinner output.Spinner
 	if noWait {
 		buySpinner = output.PrintResourceCreating("MCR", req.Name, noColor)
 	} else {

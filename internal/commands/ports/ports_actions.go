@@ -111,7 +111,7 @@ func BuyPort(cmd *cobra.Command, args []string, noColor bool) error {
 		}
 	}
 
-	var spinner *output.Spinner
+	var spinner output.Spinner
 	if noWait {
 		spinner = output.PrintResourceCreating("Port", req.Name, noColor)
 	} else {
@@ -260,7 +260,7 @@ func BuyLAGPort(cmd *cobra.Command, args []string, noColor bool) error {
 		}
 	}
 
-	var spinner *output.Spinner
+	var spinner output.Spinner
 	if noWait {
 		spinner = output.PrintResourceCreating("LAG Port", req.Name, noColor)
 	} else {
