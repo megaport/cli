@@ -187,7 +187,7 @@ func BuyMVE(cmd *cobra.Command, args []string, noColor bool) error {
 	// otherwise re-submit the order. Provisioning is awaited separately afterwards.
 	req.WaitForProvision = false
 
-	var spinner *output.Spinner
+	var spinner output.Spinner
 	if noWait {
 		spinner = output.PrintResourceCreating("MVE", req.Name, noColor)
 	} else {

@@ -125,7 +125,7 @@ func TestQuietReturnsNoOpSpinner(t *testing.T) {
 
 	spinner := PrintResourceListing("Port", true)
 	assert.NotNil(t, spinner, "should return a non-nil spinner")
-	assert.True(t, spinner.stopped, "spinner should be already stopped in quiet mode")
+	assert.True(t, asTerminalSpinner(t, spinner).stopped, "spinner should be already stopped in quiet mode")
 
 	// Verify Stop() and StopWithSuccess() don't panic
 	spinner.Stop()
@@ -138,7 +138,7 @@ func TestQuietSuppressesAllSpinnerCreators(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		spinner *Spinner
+		spinner Spinner
 	}{
 		{"PrintResourceCreating", PrintResourceCreating("Port", "uid-123", true)},
 		{"PrintResourceUpdating", PrintResourceUpdating("Port", "uid-123", true)},
@@ -156,7 +156,7 @@ func TestQuietSuppressesAllSpinnerCreators(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.NotNil(t, tt.spinner)
-			assert.True(t, tt.spinner.stopped, "%s should return stopped spinner in quiet mode", tt.name)
+			assert.True(t, asTerminalSpinner(t, tt.spinner).stopped, "%s should return stopped spinner in quiet mode", tt.name)
 		})
 	}
 }

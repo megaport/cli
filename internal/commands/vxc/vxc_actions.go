@@ -309,7 +309,7 @@ func BuyVXC(cmd *cobra.Command, args []string, noColor bool) error {
 		}
 	}
 
-	var spinner *output.Spinner
+	var spinner output.Spinner
 	if noWait {
 		spinner = output.PrintResourceCreating("VXC", req.VXCName, noColor)
 	} else {
